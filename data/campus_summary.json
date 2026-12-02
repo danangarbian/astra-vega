@@ -1,0 +1,267 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-02T10:07:38Z",
+  "institution": "Institut Teknologi dan Bisnis Asia Malang",
+  "kode_pt": "072023",
+  "total_lecturers": 84,
+  "lecturers_with_sinta": 76,
+  "lecturers_active": 55,
+  "distributions": {
+    "jabatan_fungsional": {
+      "Lektor": 39,
+      "Asisten Ahli": 20,
+      "Lektor Kepala": 11,
+      "Tenaga Pengajar": 5,
+      "(menunggu SK AA)": 3,
+      "(menunggu SK LK)": 2,
+      "Profesor": 2,
+      "(menunggu SK Lektor)": 2
+    },
+    "prodi": {
+      "Teknik Informatika (S1)": 21,
+      "Manajemen (S1)": 21,
+      "Akuntansi (S1)": 14,
+      "Manajemen (S2)": 11,
+      "Desain Komunikasi Visual (S1)": 10,
+      "Sistem Komputer (S1)": 7
+    },
+    "fakultas": {
+      "FTD": 38,
+      "FEB": 35,
+      "Pascasarjana": 11
+    },
+    "pendidikan": {
+      "S2": 59,
+      "S3": 25
+    }
+  },
+  "totals": {
+    "scopus_documents": 184,
+    "garuda_documents": 1445,
+    "gs_documents": 3438,
+    "wos_documents": 14,
+    "books": 118,
+    "iprs": 98,
+    "researches": 1372,
+    "services": 1092,
+    "recognitions": 186,
+    "merged_publications": 2060,
+    "unique_publications": 1571,
+    "publications_with_yearly_citations": 722,
+    "citations_by_year_sources": {
+      "lppm_db": 421,
+      "lppm_db+openalex": 43,
+      "openalex": 258
+    },
+    "total_yearly_citations": 7563,
+    "discontinued_alerts": 25
+  },
+  "citations_by_year": {
+    "2012": 1,
+    "2013": 4,
+    "2014": 7,
+    "2015": 14,
+    "2016": 32,
+    "2017": 43,
+    "2018": 111,
+    "2019": 143,
+    "2020": 383,
+    "2021": 630,
+    "2022": 999,
+    "2023": 1421,
+    "2024": 1697,
+    "2025": 1345,
+    "2026": 733
+  },
+  "publications_by_year": {
+    "2008": 2,
+    "2009": 1,
+    "2010": 3,
+    "2011": 4,
+    "2012": 8,
+    "2013": 4,
+    "2014": 14,
+    "2015": 27,
+    "2016": 27,
+    "2017": 41,
+    "2018": 59,
+    "2019": 54,
+    "2020": 82,
+    "2021": 119,
+    "2022": 160,
+    "2023": 218,
+    "2024": 237,
+    "2025": 286,
+    "2026": 221,
+    "2027": 1,
+    "2030": 1
+  },
+  "lyra_crosscheck": {
+    "lyra_source": "local_lyra_cache",
+    "lyra_generated_at": "2026-12-01T14:18:34Z",
+    "total_merged_publications": 2060,
+    "lyra_matched_publications": 1220,
+    "discontinued_alerts": 25,
+    "quartiles": {
+      "-": 15,
+      "Q1": 11,
+      "Q2": 17,
+      "Q3": 43,
+      "Q4": 33
+    },
+    "sinta_ranks": {
+      "S1": 35,
+      "S2": 103,
+      "S3": 264,
+      "S4": 472,
+      "S5": 120,
+      "S6": 134
+    },
+    "doaj_matched": 313,
+    "diamond_oa_matched": 90
+  },
+  "top_authors_3yr": [
+    {
+      "key": "258950",
+      "display_name": "Dr. Ike Kusdyah Rachmawati, S.E.., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "258950",
+      "sinta_score_3yr": 515.0,
+      "sinta_score_overall": 2049.0,
+      "affil_rank_3yr": 1
+    },
+    {
+      "key": "6077249",
+      "display_name": "Dr. Fathorrahman, S.E.., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "6077249",
+      "sinta_score_3yr": 489.0,
+      "sinta_score_overall": 1308.0,
+      "affil_rank_3yr": 2
+    },
+    {
+      "key": "6094564",
+      "display_name": "Dr. Justita Dura, S.E.., M.Ak.",
+      "prodi": "Akuntansi (S1)",
+      "sinta_id": "6094564",
+      "sinta_score_3yr": 365.0,
+      "sinta_score_overall": 1261.0,
+      "affil_rank_3yr": 3
+    },
+    {
+      "key": "5978888",
+      "display_name": "Dr. Danang Arbian Sulistyo, S.ST., M.Kom",
+      "prodi": "Teknik Informatika (S1)",
+      "sinta_id": "5978888",
+      "sinta_score_3yr": 353.0,
+      "sinta_score_overall": 592.0,
+      "affil_rank_3yr": 4
+    },
+    {
+      "key": "6189806",
+      "display_name": "Dr. Tin Agustina Karnawati, S.E.., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "6189806",
+      "sinta_score_3yr": 348.0,
+      "sinta_score_overall": 821.0,
+      "affil_rank_3yr": 5
+    },
+    {
+      "key": "6690932",
+      "display_name": "Mariana Puspa Dewi, S.E.., M.I.Kom., M.M.",
+      "prodi": "Manajemen (S1)",
+      "sinta_id": "6690932",
+      "sinta_score_3yr": 331.0,
+      "sinta_score_overall": 694.0,
+      "affil_rank_3yr": 6
+    },
+    {
+      "key": "6103279",
+      "display_name": "Widiya Dewi Anjaningrum, S.Si., M.M.",
+      "prodi": "Manajemen (S1)",
+      "sinta_id": "6103279",
+      "sinta_score_3yr": 324.0,
+      "sinta_score_overall": 847.0,
+      "affil_rank_3yr": 7
+    },
+    {
+      "key": "6114212",
+      "display_name": "Dr. Theresia Pradiani, S.E.., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "6114212",
+      "sinta_score_3yr": 314.0,
+      "sinta_score_overall": 1309.0,
+      "affil_rank_3yr": 8
+    },
+    {
+      "key": "6088984",
+      "display_name": "Agus Purnomo Sidi, S.Sos., M.M.",
+      "prodi": "Manajemen (S1)",
+      "sinta_id": "6088984",
+      "sinta_score_3yr": 279.0,
+      "sinta_score_overall": 592.0,
+      "affil_rank_3yr": 9
+    },
+    {
+      "key": "5980041",
+      "display_name": "Dr. Lia Farokhah, S.Kom., M.Eng",
+      "prodi": "Teknik Informatika (S1)",
+      "sinta_id": "5980041",
+      "sinta_score_3yr": 264.0,
+      "sinta_score_overall": 739.0,
+      "affil_rank_3yr": 10
+    },
+    {
+      "key": "6143915",
+      "display_name": "Dr. Fadhli Almu'iini Ahda, S.Kom., M.Kom",
+      "prodi": "Teknik Informatika (S1)",
+      "sinta_id": "6143915",
+      "sinta_score_3yr": 253.0,
+      "sinta_score_overall": 513.0,
+      "affil_rank_3yr": 11
+    },
+    {
+      "key": "5978651",
+      "display_name": "Setyorini, S.Kom., M.M.",
+      "prodi": "Teknik Informatika (S1)",
+      "sinta_id": "5978651",
+      "sinta_score_3yr": 248.0,
+      "sinta_score_overall": 704.0,
+      "affil_rank_3yr": 12
+    },
+    {
+      "key": "6092242",
+      "display_name": "Ahmad Nizar Yogatama, S.E.., M.M.",
+      "prodi": "Manajemen (S1)",
+      "sinta_id": "6092242",
+      "sinta_score_3yr": 239.0,
+      "sinta_score_overall": 757.0,
+      "affil_rank_3yr": 13
+    },
+    {
+      "key": "6160580",
+      "display_name": "Dr. Mohammad Bukhori, S.E., S.Ag., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "6160580",
+      "sinta_score_3yr": 226.0,
+      "sinta_score_overall": 530.0,
+      "affil_rank_3yr": 14
+    },
+    {
+      "key": "6661410",
+      "display_name": "Dr. Yunus Handoko, S.E.., M.M.",
+      "prodi": "Manajemen (S2)",
+      "sinta_id": "6661410",
+      "sinta_score_3yr": 223.0,
+      "sinta_score_overall": 415.0,
+      "affil_rank_3yr": 15
+    }
+  ],
+  "sources": {
+    "master_excel": "Data Dosen Aktif - PPM (Oktober 2026).xlsx",
+    "sinta_authors_harvested": 76,
+    "lppm_local": "lppm_sqlite",
+    "lyra_cache": "local_lyra_cache",
+    "openalex_cache_works": 1358
+  }
+}

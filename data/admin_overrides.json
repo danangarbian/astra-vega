@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-02T01:35:00Z",
+  "authors": {
+    "5978888": {
+      "profile": {
+        "status_dosen": "Aktif",
+        "active": true,
+        "pendidikan": "S3",
+        "status_source": "Terverifikasi PDDikti (Admin LP2M)"
+      },
+      "books_added": [],
+      "books_edited": {},
+      "books_deleted": [],
+      "iprs_added": [],
+      "iprs_edited": {},
+      "iprs_deleted": []
+    }
+  }
+}

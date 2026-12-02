@@ -1,0 +1,135 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VEGA Web — SINTA-nya ITB Asia Malang | Ekosistem ASTRA LP2M</title>
+  <link rel="icon" type="image/png" href="assets/vega_favicon.png" />
+  <link rel="stylesheet" href="css/vega.css" />
+</head>
+<body>
+  <div class="vega-shell">
+    <aside class="vega-sidebar" id="vega-sidebar">
+      <div class="brand-box">
+        <img src="assets/vega_emblem.png" alt="VEGA Emblem" />
+        <div class="brand-text">
+          <div class="brand-title">VEGA</div>
+          <div class="brand-full">Verification &amp; Extraction for Google-Scholar &amp; Academic-data</div>
+          <div class="brand-sub">LP2M ITB Asia Malang</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Menu Utama</div>
+      <nav class="nav-list">
+        <a class="nav-link" href="#/dashboard" data-route="dashboard">
+          <span>📊 Dashboard Kampus</span>
+        </a>
+        <a class="nav-link active" href="#/authors" data-route="authors">
+          <span>👥 All Authors</span>
+          <span class="nav-pill" id="nav-count-authors">84</span>
+        </a>
+        <a class="nav-link" href="#/deep-search" data-route="deep-search">
+          <span>🔎 Deep Search</span>
+          <span class="nav-pill" id="nav-count-pubs">-</span>
+        </a>
+        <a class="nav-link" href="#/discontinued" data-route="discontinued">
+          <span>⚠️ Audit Discontinued</span>
+          <span class="nav-pill danger" id="nav-count-disc">25</span>
+        </a>
+        <a class="nav-link" href="#/import" data-route="import">
+          <span>📥 Impor VEGA Extension</span>
+        </a>
+        <a class="nav-link hidden" href="#/admin" data-route="admin" id="nav-admin-link">
+          <span>🛠️ Panel Admin LP2M</span>
+        </a>
+      </nav>
+
+      <div class="nav-section-label">Ekosistem ASTRA</div>
+      <nav class="nav-list">
+        <a class="nav-link" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">
+          <span>📚 Portal LYRA</span>
+          <span>↗</span>
+        </a>
+        <a class="nav-link" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">
+          <span>🛡️ Portal ASTRA</span>
+          <span>↗</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <strong>VEGA Web v1.1</strong><br />
+        Internal Academic Publication &amp; Author Verification Hub<br />
+        LP2M ITB Asia Malang (072023)
+      </div>
+    </aside>
+
+    <div class="vega-main">
+      <header class="vega-topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="btn-menu-toggle" aria-label="Menu">☰</button>
+          <div>
+            <div class="topbar-crumb" id="topbar-crumb">All Authors — ITB Asia Malang</div>
+            <div class="topbar-sub">SINTA Live + LP2M Local + LYRA Reference Cache + OpenAlex</div>
+          </div>
+        </div>
+        <div class="topbar-auth" id="topbar-auth"></div>
+      </header>
+
+      <main class="vega-content" id="vega-view">
+        <div class="card empty-mini">Memuat data VEGA Web...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- SSO ASTRA Login Modal (No password/NUPTK hints) -->
+  <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="login-modal-title" style="margin:0;color:#0f172a;">🔐 Login Dosen / Admin LP2M</h3>
+        <button class="btn btn-sm" id="btn-close-login" type="button">✕</button>
+      </div>
+      <p style="margin:0 0 12px 0;font-size:12.5px;color:#475569;">
+        Masuk menggunakan <b>NUPTK</b> (Dosen) atau akun <b>Admin LP2M</b> untuk membuka fitur Edit Buku/Profil, Export Excel/JSON ASTRA, Simulator SINTA V3, dan Impor VEGA Extension.
+      </p>
+      <div class="alert-box err hidden" id="login-error"></div>
+      <form id="login-form">
+        <div style="margin-bottom:10px;">
+          <label for="login-nuptk" style="display:block;font-weight:600;margin-bottom:4px;">NUPTK / Username</label>
+          <input id="login-nuptk" class="input" type="text" autocomplete="username" required placeholder="Masukkan NUPTK atau username" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label for="login-password" style="display:block;font-weight:600;margin-bottom:4px;">Kata Sandi</label>
+          <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder="Masukkan kata sandi" />
+        </div>
+        <button class="btn btn-primary" type="submit" style="width:100%;justify-content:center;">Masuk ke VEGA Web</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Deep Citation Inspector Modal (OpenAlex Live) -->
+  <div class="modal-backdrop hidden" id="deep-modal" role="dialog" aria-modal="true" aria-labelledby="deep-modal-title">
+    <div class="modal-card wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="deep-modal-title" style="margin:0;color:#0f172a;">🔍 Deep Citation Inspector (OpenAlex Live)</h3>
+        <button class="btn btn-sm" id="btn-close-deep-modal" type="button">✕</button>
+      </div>
+      <div id="deep-modal-body">
+        <div class="empty-mini">Memuat data sitasi langsung dari OpenAlex...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Editor Modal (Books / IPRs / Academic Profile) -->
+  <div class="modal-backdrop hidden" id="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-modal-title">
+    <div class="modal-card wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="editor-modal-title" style="margin:0;color:#0f172a;">✏️ Edit Data</h3>
+        <button class="btn btn-sm" id="btn-close-editor-modal" type="button">✕</button>
+      </div>
+      <div id="editor-modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
