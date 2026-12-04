@@ -1,8 +1,8 @@
 ﻿/**
  * AstraAuthAdapter — SSO-Ready Authentication Adapter for VEGA Web Portal.
  *
- * Byte-for-byte PBKDF2-SHA256 parity (100,000 iterations) with LYRA auth_directory.json.
- * SECURITY: Never embeds password hints, raw passwords, or NUPTK values in code.
+ * Byte-for-byte PBKDF2-SHA256 parity (100,000 iterations) with LYRA auth_directory.json (schema 1.0 & 1.1).
+ * SECURITY: Never embeds password hints, raw passwords, NIDN, or NUPTK values in code.
  */
 
 const DEFAULT_ITERATIONS = 100_000;
@@ -58,50 +58,86 @@ export async function pbkdf2Sha256Hex(secretMaterial, saltMaterial, iterations =
   return bytesToHex(derivedBits);
 }
 
-export async function deriveUserHash(nuptk, directorySalt, iterations = DEFAULT_ITERATIONS) {
-  return pbkdf2Sha256Hex(String(nuptk).trim(), String(directorySalt), iterations);
+export function normalizeAuthIdentifier(username) {
+  return String(username ?? "").trim().replace(/[\s-]+/g, "");
+}
+
+export async function deriveUserHash(identifier, directorySalt, iterations = DEFAULT_ITERATIONS) {
+  return pbkdf2Sha256Hex(normalizeAuthIdentifier(identifier), String(directorySalt), iterations);
 }
 
 export async function deriveVerifierHash(
-  nuptk,
+  identifier,
   password,
   directorySalt,
   userSalt,
   iterations = DEFAULT_ITERATIONS
 ) {
-  const cleanNuptk = String(nuptk).trim();
-  return pbkdf2Sha256Hex(`${cleanNuptk}:${password}`, `${directorySalt}:${userSalt}`, iterations);
+  const cleanId = normalizeAuthIdentifier(identifier);
+  return pbkdf2Sha256Hex(`${cleanId}:${password}`, `${directorySalt}:${userSalt}`, iterations);
 }
 
-export async function verifyAgainstDirectory(directoryPayload, usernameNuptk, password) {
-  const nuptk = String(usernameNuptk ?? "").trim();
+export async function verifyAgainstDirectory(directoryPayload, usernameInput, password) {
+  const identifier = normalizeAuthIdentifier(usernameInput);
   const pwd = String(password ?? "");
-  if (!nuptk || !pwd) {
-    return { ok: false, error: "Username (NUPTK) dan kata sandi wajib diisi." };
+  if (!identifier || !pwd) {
+    return { ok: false, error: "NIDN / NUPTK / Username admin_lp2m dan kata sandi wajib diisi." };
   }
   if (!directoryPayload || !Array.isArray(directoryPayload.entries) || !directoryPayload.salt) {
     return { ok: false, error: "Format direktori autentikasi tidak valid." };
   }
 
-  const iterations = Number(directoryPayload.iterations) || DEFAULT_ITERATIONS;
-  const userHash = await deriveUserHash(nuptk, directoryPayload.salt, iterations);
-  const entry = directoryPayload.entries.find((item) => constantTimeEqualHex(item.user_hash, userHash));
+  const rootSalt = String(directoryPayload.salt);
+  const rootIterations = Number(directoryPayload.iterations) || DEFAULT_ITERATIONS;
+  const userHashCache = new Map();
 
-  if (!entry) {
-    return { ok: false, error: "NUPTK atau kata sandi tidak sesuai." };
+  async function getUserHash(salt, iterations) {
+    const cacheKey = `${iterations}:${salt}`;
+    if (!userHashCache.has(cacheKey)) {
+      userHashCache.set(cacheKey, await deriveUserHash(identifier, salt, iterations));
+    }
+    return userHashCache.get(cacheKey);
+  }
+
+  let matched = null;
+  for (const item of directoryPayload.entries) {
+    if (!item || typeof item !== "object") continue;
+    const itemSalt = String(item.directory_salt || rootSalt);
+    const itemIterations = Number(item.iterations || rootIterations) || DEFAULT_ITERATIONS;
+    const targetHash = await getUserHash(itemSalt, itemIterations);
+
+    if (typeof item.user_hash === "string" && constantTimeEqualHex(item.user_hash, targetHash)) {
+      matched = { entry: item, cred: item, salt: itemSalt, iterations: itemIterations };
+      break;
+    }
+
+    if (Array.isArray(item.alt_credentials)) {
+      const altMatch = item.alt_credentials.find(
+        (alt) => alt && typeof alt.user_hash === "string" && constantTimeEqualHex(alt.user_hash, targetHash)
+      );
+      if (altMatch) {
+        matched = { entry: item, cred: altMatch, salt: itemSalt, iterations: itemIterations };
+        break;
+      }
+    }
+  }
+
+  if (!matched || !matched.cred.user_salt || !matched.cred.verifier_hash) {
+    return { ok: false, error: "NIDN / NUPTK / Username admin_lp2m atau kata sandi tidak sesuai." };
   }
 
   const candidateVerifier = await deriveVerifierHash(
-    nuptk,
+    identifier,
     pwd,
-    directoryPayload.salt,
-    entry.user_salt,
-    iterations
+    matched.salt,
+    matched.cred.user_salt,
+    matched.iterations
   );
-  if (!constantTimeEqualHex(candidateVerifier, entry.verifier_hash)) {
-    return { ok: false, error: "NUPTK atau kata sandi tidak sesuai." };
+  if (!constantTimeEqualHex(candidateVerifier, matched.cred.verifier_hash)) {
+    return { ok: false, error: "NIDN / NUPTK / Username admin_lp2m atau kata sandi tidak sesuai." };
   }
 
+  const { entry } = matched;
   return {
     ok: true,
     profile: {

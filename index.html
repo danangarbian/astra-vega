@@ -97,7 +97,7 @@
     </div>
   </div>
 
-  <!-- SSO ASTRA Login Modal (No password/NUPTK hints) -->
+  <!-- SSO ASTRA Login Modal (No password/NIDN/NUPTK hints) -->
   <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -105,13 +105,13 @@
         <button class="btn btn-sm" id="btn-close-login" type="button">✕</button>
       </div>
       <p style="margin:0 0 12px 0;font-size:12.5px;color:#475569;">
-        Masuk menggunakan <b>NUPTK</b> (Dosen) atau akun <b>Admin LP2M</b> untuk membuka fitur Edit Buku/Profil, Export Excel/JSON ASTRA, Simulator SINTA V3, dan Impor VEGA Extension.
+        Masuk menggunakan <b>NIDN / NUPTK</b> (Dosen) atau akun <b>Admin LP2M</b> (<code>admin_lp2m</code>) untuk membuka fitur Edit Buku/Profil, Export Excel/JSON ASTRA, Simulator SINTA V3, dan Impor VEGA Extension.
       </p>
       <div class="alert-box err hidden" id="login-error"></div>
       <form id="login-form">
         <div style="margin-bottom:10px;">
-          <label for="login-nuptk" style="display:block;font-weight:600;margin-bottom:4px;">NUPTK / Username</label>
-          <input id="login-nuptk" class="input" type="text" autocomplete="username" required placeholder="Masukkan NUPTK atau username" />
+          <label for="login-nuptk" style="display:block;font-weight:600;margin-bottom:4px;">NIDN / NUPTK (Dosen) atau admin_lp2m</label>
+          <input id="login-nuptk" class="input" type="text" autocomplete="username" required placeholder="Masukkan NIDN (10 digit), NUPTK (16 digit), atau admin_lp2m" />
         </div>
         <div style="margin-bottom:14px;">
           <label for="login-password" style="display:block;font-weight:600;margin-bottom:4px;">Kata Sandi</label>

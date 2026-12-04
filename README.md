@@ -15,7 +15,7 @@
 
 ## Mode Akses
 - **Publik / Kampus (Tanpa Login)**: Pencarian `All Authors (84)`, Dashboard Kampus, Profil Detail 10 Tab ala SINTA, Audit Discontinued, serta unduhan resmi [VEGA Extension v3.0.0](./downloads/VEGA_Extension_v3.0.0.zip).
-- **Login Dosen (NUPTK — `AstraAuthAdapter` SSO ASTRA)**: Akses tombol cepat `👤 Profil Saya`, Export Excel XML `.xls`, Export JSON ASTRA, Simulator What-If SINTA Metrics V3, dan Impor JSON VEGA Extension.
+- **Login Dosen (NIDN / NUPTK — `AstraAuthAdapter` SSO ASTRA)**: Akses tombol cepat `👤 Profil Saya`, Export Excel XML `.xls`, Export JSON ASTRA, Simulator What-If SINTA Metrics V3, dan Impor JSON VEGA Extension.
 
 ## Ekosistem Konstelasi ASTRA
 - **ASTRA Web**: `https://danangarbian.github.io/astra-lppm/`

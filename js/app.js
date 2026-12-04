@@ -537,7 +537,7 @@ function renderImportPage() {
       <div class="card">
         <div class="card-title">📥 Impor JSON VEGA Extension (Export JSON ASTRA)</div>
         <div class="alert-box info">
-          Fitur unggah &amp; penggabungan JSON memerlukan autentikasi dosen/verifier LP2M. Silakan klik tombol <b>🔐 Login Dosen / Admin</b> pada bilah atas terlebih dahulu.
+          Fitur unggah &amp; penggabungan JSON memerlukan autentikasi dosen (NIDN / NUPTK) atau Admin LP2M. Silakan klik tombol <b>🔐 Login Dosen / Admin</b> pada bilah atas terlebih dahulu.
         </div>
         <button class="btn btn-primary" id="btn-open-login-from-import">🔐 Login Dosen Sekarang</button>
       </div>
@@ -1468,11 +1468,13 @@ function bindGlobalEvents() {
 
   document.getElementById("login-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const nuptk = document.getElementById("login-nuptk")?.value || "";
+    const identifier = String(document.getElementById("login-nuptk")?.value || "")
+      .trim()
+      .replace(/[\s-]+/g, "");
     const pw = document.getElementById("login-password")?.value || "";
     const errBox = document.getElementById("login-error");
     try {
-      const res = await auth.login(nuptk, pw);
+      const res = await auth.login(identifier, pw);
       if (!res.ok) {
         if (errBox) {
           errBox.textContent = res.error || "Login gagal.";
