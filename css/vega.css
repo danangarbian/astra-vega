@@ -170,6 +170,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
 .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
 .btn-gold { background: var(--amber-100); color: #92400e; border-color: #fcd34d; }
 .btn-gold:hover { background: #fde68a; }
+.btn-success { background: var(--green-100); color: var(--green-700); border-color: #86efac; }
+.btn-success:hover { background: #bbf7d0; }
 .btn-danger { background: var(--red-100); color: var(--red-700); border-color: #fca5a5; }
 .btn-danger:hover { background: #fecaca; }
 .btn-sm { padding: 4px 10px; font-size: 12px; }
@@ -525,6 +527,12 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
 .wizard-author-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
 .wizard-radio-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding: 6px 0; font-size: 13px; }
 .wizard-radio-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
+
+/* Admin LP2M Reimburse Approval Queue & Modal */
+.admin-queue-summary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.admin-filter-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.admin-review-summary { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+.admin-disc-override-box { background: var(--red-100); border: 1.5px solid #dc2626; color: #991b1b; border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 12.5px; }
 
 @media (max-width: 1024px) {
   .authors-layout, .dash-two-col { grid-template-columns: 1fr; }

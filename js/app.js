@@ -50,18 +50,22 @@ import {
 } from "./importer.js";
 import { avatarFallbackDataUri, escapeHtml, formatNum, safeHref } from "./utils.js";
 import {
+  applyAdminReviewDecision,
   buildPrintableSubmissionHtml,
   buildSubmissionExportPackage,
   buildSubmissionsExcelXml,
   computeDefaultSuratTugasDate,
   createEmptySubmission,
   deleteAuthorSubmission,
+  exportAdminDecisionsJson,
+  loadAdminReimburseQueue,
   loadAuthorSubmissions,
   lookupJournalInLyra,
   normalizeSubmission,
   renderAdminReimburseQueueCard,
   renderPengajuanGateCard,
   renderPengajuanPage,
+  saveAdminReimburseQueue,
   SIFAT_REIMBURSE,
   upsertAuthorSubmission,
   validateAndParseSubmissionPackage,
@@ -116,6 +120,7 @@ const state = {
   pengajuanLyraMsg: null,
   adminReimburseQueue: [],
   adminReimburseFeedback: null,
+  adminReimburseFilter: "all",
   localControl: {
     probed: false,
     active: false,
@@ -961,6 +966,86 @@ function renderLocalControlSection() {
   `;
 }
 
+function renderAdminReviewModalBody(item, idx, initialStatus = "approved") {
+  const isReimb = item.sifat_pendataan === SIFAT_REIMBURSE;
+  const isDisc = Boolean(item.detail?.lyra_check?.scopus_discontinued);
+  const rev = item.admin_review || {};
+  const chosenStatus = ["approved", "revision_requested", "rejected"].includes(initialStatus) ? initialStatus : "approved";
+  const authorLabel = item._meta?.author_name || item.authors?.[0]?.name || "-";
+  const kr = item.konfirmasi_reimburse || {};
+
+  return `
+    <div class="admin-review-summary">
+      <div><b>Judul:</b> ${escapeHtml(item.judul_publikasi || "-")}</div>
+      <div style="margin-top:4px;"><b>Pengusul:</b> ${escapeHtml(authorLabel)} (${escapeHtml(item.fakultas_penulis_1 || "-")}) • <span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span></div>
+      ${
+        isReimb
+          ? `<div style="margin-top:4px;font-size:12px;color:#334155;"><b>Rekening:</b> ${escapeHtml(kr.rekening_bank || "-")} — <code>${escapeHtml(kr.rekening_nomor || "-")}</code> a.n. ${escapeHtml(kr.rekening_nama || "-")} (${escapeHtml(kr.rekening_kantor_cabang || "-")}) • ST: ${escapeHtml(kr.tanggal_surat_tugas || "-")}</div>`
+          : `<div style="margin-top:4px;font-size:12px;color:#0369a1;">ℹ️ Item pelaporan biasa / rekognisi: Nominal disetujui dikunci otomatis ke <b>Rp 0</b>.</div>`
+      }
+    </div>
+    <div id="admin-rev-error" class="alert-box err hidden"></div>
+    <form id="form-admin-review" data-admin-review-idx="${idx}" data-is-reimb="${isReimb ? "1" : "0"}" data-is-disc="${isDisc ? "1" : "0"}">
+      <div class="form-grid">
+        <div class="form-field full">
+          <label>Keputusan Verifikasi LP2M *</label>
+          <div class="wizard-radio-row">
+            <label><input type="radio" name="admin-rev-status" value="approved" ${chosenStatus === "approved" ? "checked" : ""} /> ✅ Setujui</label>
+            <label><input type="radio" name="admin-rev-status" value="revision_requested" ${chosenStatus === "revision_requested" ? "checked" : ""} /> ↩️ Perlu Revisi</label>
+            <label><input type="radio" name="admin-rev-status" value="rejected" ${chosenStatus === "rejected" ? "checked" : ""} /> ❌ Tolak</label>
+          </div>
+        </div>
+        <div class="form-field ${isReimb && chosenStatus === "approved" ? "" : "hidden"}" id="admin-rev-amount-wrap">
+          <label for="admin-rev-amount">Nominal Disetujui (Rp) *</label>
+          <input id="admin-rev-amount" class="input" type="number" min="0" step="1000" value="${escapeHtml(String(rev.approved_amount_idr || 0))}" />
+        </div>
+        <div class="form-field">
+          <label for="admin-rev-reviewer">Nama Verifikator LP2M *</label>
+          <input id="admin-rev-reviewer" class="input" type="text" required value="${escapeHtml(rev.reviewer_name || "Admin LP2M")}" />
+        </div>
+        <div class="form-field full">
+          <label for="admin-rev-notes">Catatan Verifikator LP2M <span id="admin-rev-notes-req" style="color:#b91c1c;">${chosenStatus === "approved" ? "(Opsional)" : "* (Wajib untuk Revisi / Tolak)"}</span></label>
+          <textarea id="admin-rev-notes" class="input" rows="3" placeholder="Tuliskan catatan verifikasi, perbaikan dokumen, atau alasan keputusan...">${escapeHtml(rev.reviewer_notes || "")}</textarea>
+        </div>
+      </div>
+      <div class="admin-disc-override-box ${isDisc && chosenStatus === "approved" ? "" : "hidden"}" id="admin-rev-disc-box">
+        <div style="font-weight:800;margin-bottom:6px;">⚠️ PERINGATAN KERAS: Jurnal Berstatus SCOPUS DISCONTINUED</div>
+        <div style="margin-bottom:8px;">Audit LYRA mendeteksi jurnal ini berstatus <b>Scopus Discontinued</b>. Persetujuan memerlukan konfirmasi sadar &amp; alasan pengecualian tertulis untuk jejak audit LP2M &amp; Keuangan.</div>
+        <label style="display:flex;align-items:flex-start;gap:7px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+          <input type="checkbox" id="admin-rev-disc-ack" ${rev.discontinued_override_reason ? "checked" : ""} />
+          <span>Saya menyadari jurnal ini berstatus Scopus Discontinued dan tetap menyetujui dengan alasan pengecualian resmi di bawah ini.</span>
+        </label>
+        <label for="admin-rev-disc-reason" style="display:block;font-weight:700;margin-bottom:4px;">Alasan Pengecualian (Wajib) *</label>
+        <input id="admin-rev-disc-reason" class="input" type="text" placeholder="Contoh: LoA &amp; terbit sebelum tanggal discontinuation Scopus sesuai SK Rektor..." value="${escapeHtml(rev.discontinued_override_reason || "")}" />
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-sm" id="btn-cancel-admin-review">Batal</button>
+        <button type="submit" class="btn btn-sm btn-primary">💾 Simpan Keputusan Verifikasi</button>
+      </div>
+    </form>
+  `;
+}
+
+function syncAdminReviewModalFields() {
+  const form = document.getElementById("form-admin-review");
+  if (!form) return;
+  const isReimb = form.getAttribute("data-is-reimb") === "1";
+  const isDisc = form.getAttribute("data-is-disc") === "1";
+  const checked = form.querySelector('input[name="admin-rev-status"]:checked');
+  const status = checked ? checked.value : "approved";
+
+  const amtWrap = document.getElementById("admin-rev-amount-wrap");
+  if (amtWrap) amtWrap.classList.toggle("hidden", !(isReimb && status === "approved"));
+
+  const notesReq = document.getElementById("admin-rev-notes-req");
+  if (notesReq) {
+    notesReq.textContent = status === "approved" ? "(Opsional)" : "* (Wajib untuk Revisi / Tolak)";
+  }
+
+  const discBox = document.getElementById("admin-rev-disc-box");
+  if (discBox) discBox.classList.toggle("hidden", !(isDisc && status === "approved"));
+}
+
 function renderAdminPanelPage() {
   if (!auth.isAdmin()) {
     return `
@@ -999,7 +1084,7 @@ function renderAdminPanelPage() {
       ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}">${escapeHtml(fb.message)}</div>` : ""}
     </div>
 
-    ${renderAdminReimburseQueueCard(state.adminReimburseQueue, state.adminReimburseFeedback)}
+    ${renderAdminReimburseQueueCard(state.adminReimburseQueue, state.adminReimburseFeedback, state.adminReimburseFilter)}
 
     <div class="card">
       <div class="card-title">📋 Daftar Cepat Status Keaktifan &amp; Pendidikan (${list.length} Dosen)</div>
@@ -1793,12 +1878,55 @@ function bindGlobalEvents() {
       const safeKey = String(idInfo.authorKey || "dosen").replace(/[^a-zA-Z0-9_-]/g, "_");
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_Pengajuan_${safeKey}.xls`);
     } else if (t.id === "btn-admin-export-reimburse-xls" && auth.isAdmin()) {
+      const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       const xml = buildSubmissionsExcelXml(state.adminReimburseQueue);
-      triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Rekap_Antrean_Reimburse_LP2M.xls");
+      triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `rekap_keuangan_reimburse_lp2m_${ymd}.xls`);
+    } else if (t.id === "btn-admin-export-decisions-json" && auth.isAdmin()) {
+      const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const payload = exportAdminDecisionsJson(state.adminReimburseQueue);
+      triggerDownload(JSON.stringify(payload, null, 2), "application/json;charset=utf-8;", `vega_reimburse_decisions_${ymd}.json`);
     } else if (t.id === "btn-admin-clear-reimburse-queue" && auth.isAdmin()) {
       state.adminReimburseQueue = [];
+      state.adminReimburseFilter = "all";
+      saveAdminReimburseQueue(state.adminReimburseQueue);
       state.adminReimburseFeedback = { ok: true, message: "✓ Antrean rekap pengajuan dikosongkan." };
       renderApp();
+    } else if (t.closest("[data-admin-queue-filter]") && auth.isAdmin()) {
+      state.adminReimburseFilter = t.closest("[data-admin-queue-filter]").getAttribute("data-admin-queue-filter") || "all";
+      renderApp();
+    } else if (t.closest("[data-admin-decide]") && auth.isAdmin()) {
+      const btn = t.closest("[data-admin-decide]");
+      const statusChoice = btn.getAttribute("data-admin-decide") || "approved";
+      const idx = Number(btn.getAttribute("data-admin-idx"));
+      const item = state.adminReimburseQueue[idx];
+      if (item) {
+        const modal = document.getElementById("admin-review-modal");
+        const body = document.getElementById("admin-review-modal-body");
+        const title = document.getElementById("admin-review-modal-title");
+        if (modal && body && title) {
+          title.textContent =
+            statusChoice === "approved"
+              ? "✅ Setujui Pengajuan — Verifikasi LP2M"
+              : statusChoice === "revision_requested"
+                ? "↩️ Minta Revisi — Verifikasi LP2M"
+                : "❌ Tolak Pengajuan — Verifikasi LP2M";
+          body.innerHTML = renderAdminReviewModalBody(item, idx, statusChoice);
+          modal.classList.remove("hidden");
+        }
+      }
+    } else if (t.closest("[data-admin-del-sub]") && auth.isAdmin()) {
+      const idx = Number(t.closest("[data-admin-del-sub]").getAttribute("data-admin-del-sub"));
+      if (Number.isInteger(idx) && idx >= 0 && idx < state.adminReimburseQueue.length) {
+        const removed = state.adminReimburseQueue.splice(idx, 1)[0];
+        saveAdminReimburseQueue(state.adminReimburseQueue);
+        state.adminReimburseFeedback = {
+          ok: true,
+          message: `✓ Item "${removed?.judul_publikasi || "-"}" dihapus dari antrean Admin.`,
+        };
+        renderApp();
+      }
+    } else if (t.id === "btn-close-admin-review-modal" || t.id === "admin-review-modal" || t.id === "btn-cancel-admin-review") {
+      document.getElementById("admin-review-modal")?.classList.add("hidden");
     } else if (t.closest("[data-admin-print-sub]") && auth.isAdmin()) {
       const idx = Number(t.closest("[data-admin-print-sub]").getAttribute("data-admin-print-sub"));
       const item = state.adminReimburseQueue[idx];
@@ -1945,6 +2073,8 @@ function bindGlobalEvents() {
     ) {
       syncPengajuanDraftFromDom();
       renderApp();
+    } else if (t.getAttribute("name") === "admin-rev-status" && auth.isAdmin()) {
+      syncAdminReviewModalFields();
     } else if (t.id === "input-admin-reimburse-json" && t.files?.length && auth.isAdmin()) {
       try {
         let added = 0;
@@ -1960,6 +2090,7 @@ function bindGlobalEvents() {
             }
           }
         }
+        saveAdminReimburseQueue(state.adminReimburseQueue);
         state.adminReimburseFeedback = {
           ok: true,
           message: `✓ Berhasil mengimpor ${added} item pengajuan dari ${t.files.length} berkas (Total antrean: ${state.adminReimburseQueue.length}).`,
@@ -2105,6 +2236,47 @@ function bindGlobalEvents() {
         message: `✓ Pengajuan "${val.normalized.judul_publikasi}" (${val.normalized.sifat_pendataan}) tersimpan! Anda dapat Cetak PDF atau Unduh Paket JSON di bawah.`,
       };
       renderApp();
+    } else if (form.id === "form-admin-review" && auth.isAdmin()) {
+      ev.preventDefault();
+      const idx = Number(form.getAttribute("data-admin-review-idx"));
+      const item = state.adminReimburseQueue[idx];
+      const errBox = document.getElementById("admin-rev-error");
+      const showModalErr = (msg) => {
+        if (errBox) {
+          errBox.textContent = msg;
+          errBox.classList.remove("hidden");
+        }
+      };
+      if (!item) {
+        showModalErr("Item pengajuan tidak ditemukan di antrean.");
+        return;
+      }
+      const checkedStatus = form.querySelector('input[name="admin-rev-status"]:checked')?.value || "approved";
+      const isDisc = form.getAttribute("data-is-disc") === "1";
+      const discAck = document.getElementById("admin-rev-disc-ack")?.checked;
+      if (checkedStatus === "approved" && isDisc && !discAck) {
+        showModalErr("Centang kotak konfirmasi pengecualian Scopus Discontinued terlebih dahulu.");
+        return;
+      }
+      try {
+        const updated = applyAdminReviewDecision(item, {
+          status: checkedStatus,
+          approved_amount_idr: document.getElementById("admin-rev-amount")?.value ?? 0,
+          reviewer_name: document.getElementById("admin-rev-reviewer")?.value || "Admin LP2M",
+          reviewer_notes: document.getElementById("admin-rev-notes")?.value || "",
+          discontinued_override_reason: document.getElementById("admin-rev-disc-reason")?.value || "",
+        });
+        state.adminReimburseQueue[idx] = updated;
+        saveAdminReimburseQueue(state.adminReimburseQueue);
+        document.getElementById("admin-review-modal")?.classList.add("hidden");
+        state.adminReimburseFeedback = {
+          ok: true,
+          message: `✓ Keputusan "${updated.admin_review.status}" disimpan untuk "${updated.judul_publikasi}".`,
+        };
+        renderApp();
+      } catch (err) {
+        showModalErr(err.message);
+      }
     } else if (form.id === "form-local-git-push" && auth.isAdmin()) {
       ev.preventDefault();
       const msg = document.getElementById("local-commit-msg")?.value || "Update data VEGA Web";
@@ -2152,6 +2324,7 @@ function bindGlobalEvents() {
 }
 
 async function initApp() {
+  state.adminReimburseQueue = loadAdminReimburseQueue();
   syncStateFromRoute(parseHashRoute());
   bindGlobalEvents();
   try {

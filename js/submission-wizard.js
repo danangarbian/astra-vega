@@ -7,6 +7,8 @@ import { escapeXml, safeExportUrl, sanitizeExcelCell } from "./exporter.js";
 import { escapeHtml, safeHref } from "./utils.js";
 
 export const SUBMISSIONS_STORAGE_KEY = "vega_submissions_v1";
+export const ADMIN_REIMBURSE_QUEUE_KEY = "vega_admin_reimburse_queue_v1";
+export const ADMIN_REVIEW_STATUSES = ["pending", "approved", "revision_requested", "rejected"];
 export const SUBMISSION_SCHEMA_VERSION = "1.0";
 export const SUBMISSION_KIND = "vega_reimburse_or_report_submission";
 export const LYRA_REFERENCE_CACHE_URL = "https://danangarbian.github.io/astra-lyra/api/v1/journals/reference-cache.json";
@@ -102,6 +104,35 @@ function defaultFakultasFromProfile(profile) {
 
 function generateSubmissionId() {
   return `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function normalizeAdminReview(rawReview, isReimburse) {
+  const rev = rawReview && typeof rawReview === "object" ? rawReview : {};
+  const status = ADMIN_REVIEW_STATUSES.includes(rev.status) ? rev.status : "pending";
+  const rawAmt = Number(rev.approved_amount_idr ?? 0);
+  const approved_amount_idr =
+    isReimburse && status === "approved" && Number.isFinite(rawAmt) && rawAmt >= 0 ? Math.round(rawAmt) : 0;
+  return {
+    status,
+    approved_amount_idr,
+    reviewer_name: String(rev.reviewer_name || "Admin LP2M").trim() || "Admin LP2M",
+    reviewer_notes: String(rev.reviewer_notes || "").trim(),
+    reviewed_at: String(rev.reviewed_at || "").trim(),
+    discontinued_override_reason: String(rev.discontinued_override_reason || "").trim(),
+  };
+}
+
+function formatRupiah(amount) {
+  const num = Number(amount || 0);
+  const safe = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+  return `Rp ${safe.toLocaleString("id-ID")}`;
+}
+
+function formatAdminStatusLabel(status) {
+  if (status === "approved") return "Disetujui";
+  if (status === "revision_requested") return "Perlu Revisi";
+  if (status === "rejected") return "Ditolak";
+  return "Menunggu";
 }
 
 export function createEmptySubmission(track = "publication_or_ipr", authorProfile = null, prefill = null) {
@@ -316,6 +347,7 @@ export function normalizeSubmission(raw = {}, todayRef = new Date()) {
       bukti_sertifikat_url: String(rawLamp.bukti_sertifikat_url || "").trim(),
     },
     konfirmasi_reimburse: konf,
+    admin_review: normalizeAdminReview(raw?.admin_review, isReimburse),
   };
 }
 
@@ -482,9 +514,9 @@ export function validateAndParseSubmissionPackage(parsed) {
     return {
       ...norm,
       _meta: {
-        author_key: authorKey,
-        author_name: authorName,
-        exported_at: exportedAt,
+        author_key: String(raw?._meta?.author_key || authorKey || "").trim(),
+        author_name: String(raw?._meta?.author_name || authorName || "").trim(),
+        exported_at: String(raw?._meta?.exported_at || exportedAt || "").trim(),
       },
     };
   });
@@ -493,6 +525,112 @@ export function validateAndParseSubmissionPackage(parsed) {
     author_name: authorName,
     exported_at: exportedAt,
     items,
+  };
+}
+
+function normalizeQueueItem(raw) {
+  const norm = normalizeSubmission(raw);
+  if (raw?._meta && typeof raw._meta === "object") {
+    return {
+      ...norm,
+      _meta: {
+        author_key: String(raw._meta.author_key || "").trim(),
+        author_name: String(raw._meta.author_name || "").trim(),
+        exported_at: String(raw._meta.exported_at || "").trim(),
+      },
+    };
+  }
+  return norm;
+}
+
+export function loadAdminReimburseQueue() {
+  try {
+    const raw = globalThis.localStorage?.getItem(ADMIN_REIMBURSE_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.submissions) ? parsed.submissions : [];
+    return list.map((it) => normalizeQueueItem(it));
+  } catch {
+    return [];
+  }
+}
+
+export function saveAdminReimburseQueue(items = []) {
+  try {
+    const list = (Array.isArray(items) ? items : []).map((it) => normalizeQueueItem(it));
+    globalThis.localStorage?.setItem(ADMIN_REIMBURSE_QUEUE_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function applyAdminReviewDecision(
+  item,
+  {
+    status = "pending",
+    approved_amount_idr = 0,
+    reviewer_name = "Admin LP2M",
+    reviewer_notes = "",
+    discontinued_override_reason = "",
+  } = {}
+) {
+  if (!item || typeof item !== "object") {
+    throw new Error("Item pengajuan tidak valid.");
+  }
+  const cleanStatus = String(status || "").trim();
+  if (!ADMIN_REVIEW_STATUSES.includes(cleanStatus)) {
+    throw new Error(`Status keputusan tidak valid: '${cleanStatus}'.`);
+  }
+
+  const base = normalizeQueueItem(item);
+  const cleanNotes = String(reviewer_notes || "").trim();
+  const cleanReviewer = String(reviewer_name || "Admin LP2M").trim() || "Admin LP2M";
+  const cleanOverride = String(discontinued_override_reason || "").trim();
+  const isReimburse = base.sifat_pendataan === SIFAT_REIMBURSE;
+  const isDiscontinued = Boolean(base.detail?.lyra_check?.scopus_discontinued);
+
+  if ((cleanStatus === "revision_requested" || cleanStatus === "rejected") && !cleanNotes) {
+    throw new Error("Catatan verifikator LP2M wajib diisi untuk keputusan Revisi atau Tolak.");
+  }
+
+  if (cleanStatus === "approved" && isDiscontinued && !cleanOverride) {
+    throw new Error("Alasan pengecualian wajib diisi sebelum menyetujui jurnal berstatus SCOPUS DISCONTINUED.");
+  }
+
+  let finalAmount = 0;
+  if (isReimburse && cleanStatus === "approved") {
+    if (approved_amount_idr === "" || approved_amount_idr === null || approved_amount_idr === undefined) {
+      throw new Error("Nominal disetujui (Rp) harus berupa angka >= 0.");
+    }
+    const numAmt = Number(approved_amount_idr);
+    if (!Number.isFinite(numAmt) || numAmt < 0) {
+      throw new Error("Nominal disetujui (Rp) harus berupa angka >= 0.");
+    }
+    finalAmount = Math.round(numAmt);
+  }
+
+  return {
+    ...base,
+    admin_review: {
+      status: cleanStatus,
+      approved_amount_idr: finalAmount,
+      reviewer_name: cleanReviewer,
+      reviewer_notes: cleanNotes,
+      reviewed_at: new Date().toISOString(),
+      discontinued_override_reason: cleanStatus === "approved" && isDiscontinued ? cleanOverride : "",
+    },
+  };
+}
+
+export function exportAdminDecisionsJson(queueItems = []) {
+  const list = Array.isArray(queueItems) ? queueItems.map((it) => normalizeQueueItem(it)) : [];
+  return {
+    schema_version: SUBMISSION_SCHEMA_VERSION,
+    kind: SUBMISSION_KIND,
+    exported_at: new Date().toISOString(),
+    exported_by: "admin_lp2m",
+    submissions: list,
   };
 }
 
@@ -627,10 +765,42 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
   const detail = sub.detail || {};
   const lamp = sub.lampiran || {};
   const kr = sub.konfirmasi_reimburse || {};
+  const rev = sub.admin_review || normalizeAdminReview(null, isReimburse);
 
   const discAlertHtml = detail.lyra_check?.scopus_discontinued
     ? `<div class="warn-box">⚠️ <b>PERINGATAN AUDIT LYRA:</b> Jurnal terdeteksi berstatus <b>SCOPUS DISCONTINUED</b> (${escapeHtml(detail.lyra_check.status || "Discontinued")}). Mohon verifikasi kelayakan insentif/reimburse oleh LP2M.</div>`
     : "";
+
+  let decisionStampHtml = "";
+  if (rev && rev.status !== "pending") {
+    const stampMap = {
+      approved: { cls: "stamp-approved", badgeCls: "stamp-badge-approved", label: "DISETUJUI LP2M" },
+      revision_requested: { cls: "stamp-revision", badgeCls: "stamp-badge-revision", label: "PERLU REVISI" },
+      rejected: { cls: "stamp-rejected", badgeCls: "stamp-badge-rejected", label: "DITOLAK" },
+    };
+    const st = stampMap[rev.status] || stampMap.revision_requested;
+    const revDate = rev.reviewed_at ? rev.reviewed_at.slice(0, 19).replace("T", " ") + " UTC" : "-";
+    const amtText = isReimburse ? formatRupiah(rev.approved_amount_idr) : `${formatRupiah(0)} (Non-Reimburse)`;
+    decisionStampHtml = `
+      <div class="decision-stamp ${st.cls}">
+        <div class="decision-stamp-head">
+          <span class="decision-stamp-title">KEPUTUSAN VERIFIKASI LP2M</span>
+          <span class="stamp-badge ${st.badgeCls}">${escapeHtml(st.label)}</span>
+        </div>
+        <table class="decision-table">
+          <tr><th>Nominal Disetujui</th><td><b>${escapeHtml(amtText)}</b></td></tr>
+          <tr><th>Verifikator LP2M</th><td>${escapeHtml(rev.reviewer_name || "Admin LP2M")}</td></tr>
+          <tr><th>Tanggal Keputusan</th><td>${escapeHtml(revDate)}</td></tr>
+          <tr><th>Catatan Verifikator</th><td>${escapeHtml(rev.reviewer_notes || "-")}</td></tr>
+          ${
+            rev.discontinued_override_reason
+              ? `<tr><th>Alasan Pengecualian (Scopus Discontinued)</th><td><b>${escapeHtml(rev.discontinued_override_reason)}</b></td></tr>`
+              : ""
+          }
+        </table>
+      </div>
+    `;
+  }
 
   let specificRows = "";
   if (isRec) {
@@ -705,6 +875,17 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
     th { width: 32%; background: #f8fafc; font-weight: 700; color: #334155; }
     .warn-box { border: 1px solid #dc2626; background: #fee2e2; color: #991b1b; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 10pt; }
     .info-box { border: 1px solid #bae6fd; background: #f0f9ff; color: #0c4a6e; padding: 8px 10px; border-radius: 6px; margin-top: 10px; font-size: 10pt; }
+    .decision-stamp { border: 2px solid #0f172a; border-radius: 8px; padding: 10px 12px; margin: 14px 0; page-break-inside: avoid; }
+    .decision-stamp.stamp-approved { border-color: #15803d; background: #f0fdf4; }
+    .decision-stamp.stamp-revision { border-color: #d97706; background: #fffbeb; }
+    .decision-stamp.stamp-rejected { border-color: #dc2626; background: #fef2f2; }
+    .decision-stamp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 6px; }
+    .decision-stamp-title { font-weight: 800; font-size: 10.5pt; letter-spacing: 0.4px; color: #0f172a; }
+    .stamp-badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 9.5pt; font-weight: 800; letter-spacing: 0.5px; }
+    .stamp-badge-approved { background: #dcfce7; color: #15803d; border: 1.5px solid #15803d; }
+    .stamp-badge-revision { background: #fef3c7; color: #b45309; border: 1.5px solid #d97706; }
+    .stamp-badge-rejected { background: #fee2e2; color: #b91c1c; border: 1.5px solid #dc2626; }
+    .decision-table { margin-bottom: 0; background: #ffffff; }
     .sign-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; page-break-inside: avoid; }
     .sign-box { text-align: center; font-size: 10pt; }
     .sign-space { height: 54px; }
@@ -742,6 +923,7 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
   <h2>Bagian II — Rincian &amp; Bukti Pendukung</h2>
   <table>${specificRows}</table>
   ${reimburseSection}
+  ${decisionStampHtml}
   <div class="sign-grid">
     <div class="sign-box">
       <div>Mengetahui,</div>
@@ -768,11 +950,14 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
     "Judul Publikasi / Rekognisi", "Kategori", "Daftar Penulis", "Tahun",
     "Nama Jurnal / Instansi / HKI", "Peringkat", "Status LYRA", "Scopus Discontinued",
     "Judul Penelitian / PkM", "Open Access", "Link Full Text",
-    "Bank", "No Rekening", "Nama Rekening", "Kantor Cabang",
+    "Status Keputusan", "Nominal Disetujui (Rp)",
+    "Bank", "Nomor Rekening", "Nama Penerima", "Kantor Cabang",
     "Tanggal Terbit", "Tanggal Surat Tugas", "Default H-3 Bln", "Pernyataan",
+    "Verifikator", "Tanggal Keputusan", "Catatan Verifikator", "Alasan Pengecualian Discontinued",
     "Bukti Peringkat URL", "Laporan Penelitian URL", "Bukti Transfer APC URL", "Bukti Sertifikat URL",
   ];
 
+  let totalApprovedIdr = 0;
   const bodyRows = list
     .map((raw, idx) => {
       const sub = normalizeSubmission(raw);
@@ -780,6 +965,7 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
       const d = sub.detail || {};
       const lamp = sub.lampiran || {};
       const kr = sub.konfirmasi_reimburse || null;
+      const rev = sub.admin_review || normalizeAdminReview(null, sub.sifat_pendataan === SIFAT_REIMBURSE);
       const isDisc = Boolean(d.lyra_check?.scopus_discontinued);
       const authorsStr = (sub.authors || []).map((a) => `${a.name} (${a.affiliation})`).join("; ");
       const venueOrInst = d.nama_jurnal || d.rekognisi_instansi || d.hki_nomor || d.penerbit || "-";
@@ -787,6 +973,17 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
         const clean = safeExportUrl(u);
         return clean ? `<a href="${escapeXml(clean)}">${escapeXml(clean)}</a>` : "-";
       };
+      if (rev.status === "approved") {
+        totalApprovedIdr += Number(rev.approved_amount_idr || 0);
+      }
+      const statusStyle =
+        rev.status === "approved"
+          ? 'style="background-color:#dcfce7;color:#15803d;font-weight:bold;"'
+          : rev.status === "revision_requested"
+            ? 'style="background-color:#fef3c7;color:#b45309;font-weight:bold;"'
+            : rev.status === "rejected"
+              ? 'style="background-color:#fee2e2;color:#b91c1c;font-weight:bold;"'
+              : "";
 
       return `<tr>
         <td align="center">${idx + 1}</td>
@@ -809,6 +1006,8 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
         <td>${escapeXml(sanitizeExcelCell(d.judul_penelitian_pengabdian || "-"))}</td>
         <td align="center">${escapeXml(sanitizeExcelCell(kr ? kr.open_access || "-" : "-"))}</td>
         <td>${kr ? linkCell(kr.link_full_text) : "-"}</td>
+        <td align="center" ${statusStyle}>${escapeXml(sanitizeExcelCell(formatAdminStatusLabel(rev.status)))}</td>
+        <td align="right">${Number(rev.approved_amount_idr || 0)}</td>
         <td>${escapeXml(sanitizeExcelCell(kr ? kr.rekening_bank || "-" : "-"))}</td>
         <td>${escapeXml(sanitizeExcelCell(kr ? kr.rekening_nomor || "-" : "-"))}</td>
         <td>${escapeXml(sanitizeExcelCell(kr ? kr.rekening_nama || "-" : "-"))}</td>
@@ -817,6 +1016,10 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
         <td align="center">${escapeXml(sanitizeExcelCell(kr ? kr.tanggal_surat_tugas || "-" : "-"))}</td>
         <td align="center">${kr ? (kr.tanggal_surat_tugas_is_default_h_minus_3m ? "Ya (H-3 Bln)" : "Manual") : "-"}</td>
         <td align="center">${escapeXml(sanitizeExcelCell(kr ? kr.pernyataan_konfirmasi || "-" : "-"))}</td>
+        <td>${escapeXml(sanitizeExcelCell(rev.status === "pending" ? "-" : rev.reviewer_name || "Admin LP2M"))}</td>
+        <td align="center">${escapeXml(sanitizeExcelCell(rev.reviewed_at || "-"))}</td>
+        <td>${escapeXml(sanitizeExcelCell(rev.reviewer_notes || "-"))}</td>
+        <td>${escapeXml(sanitizeExcelCell(rev.discontinued_override_reason || "-"))}</td>
         <td>${linkCell(lamp.bukti_peringkat_url)}</td>
         <td>${linkCell(lamp.laporan_penelitian_pkm_url)}</td>
         <td>${linkCell(lamp.bukti_transfer_apc_url)}</td>
@@ -842,8 +1045,8 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
   </style>
 </head>
 <body>
-  <h1>VEGA WEB — REKAP ANTREAN PENGAJUAN REIMBURSE &amp; PELAPORAN KARYA</h1>
-  <div class="subtitle">Total Item: ${list.length} | Diekspor pada ${escapeXml(new Date().toISOString().slice(0, 19).replace("T", " "))} UTC</div>
+  <h1>VEGA WEB — REKAP KEUANGAN &amp; VERIFIKASI REIMBURSE / PELAPORAN LP2M</h1>
+  <div class="subtitle">Total Item: ${list.length} | Total Nominal Disetujui: ${escapeXml(formatRupiah(totalApprovedIdr))} | Diekspor pada ${escapeXml(new Date().toISOString().slice(0, 19).replace("T", " "))} UTC</div>
   <table class="data">
     <thead><tr>${headers.map((h) => `<th>${escapeXml(h)}</th>`).join("")}</tr></thead>
     <tbody>${bodyRows}</tbody>
@@ -1305,18 +1508,60 @@ export function renderPengajuanPage({
   `;
 }
 
-export function renderAdminReimburseQueueCard(queueItems = [], feedback = null) {
-  const reimbCnt = queueItems.filter((x) => x.sifat_pendataan === SIFAT_REIMBURSE).length;
-  const repCnt = queueItems.length - reimbCnt;
-  const discCnt = queueItems.filter((x) => x.detail?.lyra_check?.scopus_discontinued).length;
+export function renderAdminReimburseQueueCard(queueItems = [], feedback = null, filterStatus = "all") {
+  const items = Array.isArray(queueItems) ? queueItems : [];
+  const activeFilter = ["all", ...ADMIN_REVIEW_STATUSES].includes(filterStatus) ? filterStatus : "all";
+
+  let pendingCnt = 0;
+  let approvedCnt = 0;
+  let approvedTotalIdr = 0;
+  let revisionCnt = 0;
+  let rejectedCnt = 0;
+  let reimbCnt = 0;
+  let discCnt = 0;
+
+  const indexed = items.map((item, origIdx) => {
+    const rev = item?.admin_review || normalizeAdminReview(null, item?.sifat_pendataan === SIFAT_REIMBURSE);
+    const st = ADMIN_REVIEW_STATUSES.includes(rev.status) ? rev.status : "pending";
+    if (st === "approved") {
+      approvedCnt += 1;
+      approvedTotalIdr += Number(rev.approved_amount_idr || 0);
+    } else if (st === "revision_requested") {
+      revisionCnt += 1;
+    } else if (st === "rejected") {
+      rejectedCnt += 1;
+    } else {
+      pendingCnt += 1;
+    }
+    if (item?.sifat_pendataan === SIFAT_REIMBURSE) reimbCnt += 1;
+    if (item?.detail?.lyra_check?.scopus_discontinued) discCnt += 1;
+    return { item, origIdx, rev, status: st };
+  });
+
+  const repCnt = items.length - reimbCnt;
+  const visible = activeFilter === "all" ? indexed : indexed.filter((row) => row.status === activeFilter);
+
+  const filterBtns = [
+    { key: "all", label: `Semua (${items.length})` },
+    { key: "pending", label: `⏳ Menunggu (${pendingCnt})` },
+    { key: "approved", label: `✅ Disetujui (${approvedCnt})` },
+    { key: "revision_requested", label: `↩️ Revisi (${revisionCnt})` },
+    { key: "rejected", label: `❌ Ditolak (${rejectedCnt})` },
+  ]
+    .map(
+      (f) =>
+        `<button type="button" class="btn btn-sm ${activeFilter === f.key ? "btn-primary" : ""}" data-admin-queue-filter="${escapeHtml(f.key)}">${escapeHtml(f.label)}</button>`
+    )
+    .join("");
 
   return `
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">
-        <span>💰 Impor &amp; Rekap Paket Pengajuan Reimburse / Pelaporan Dosen (${queueItems.length})</span>
+        <span>💰 Impor &amp; Verifikasi Pengajuan Reimburse / Pelaporan Dosen (${items.length})</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-primary" id="btn-admin-export-reimburse-xls" ${queueItems.length === 0 ? "disabled" : ""}>📊 Export Rekap Antrean (.xls)</button>
-          ${queueItems.length > 0 ? `<button type="button" class="btn btn-sm" id="btn-admin-clear-reimburse-queue">🗑️ Kosongkan Antrean</button>` : ""}
+          <button type="button" class="btn btn-sm btn-primary" id="btn-admin-export-reimburse-xls" ${items.length === 0 ? "disabled" : ""}>📊 Export Rekap Keuangan (.xls)</button>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-admin-export-decisions-json" ${items.length === 0 ? "disabled" : ""}>📤 Unduh JSON Keputusan</button>
+          ${items.length > 0 ? `<button type="button" class="btn btn-sm" id="btn-admin-clear-reimburse-queue">🗑️ Kosongkan Antrean</button>` : ""}
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
@@ -1325,50 +1570,91 @@ export function renderAdminReimburseQueueCard(queueItems = [], feedback = null) 
         <span class="badge badge-blue">Pelaporan Saja: ${repCnt}</span>
         ${discCnt > 0 ? `<span class="badge badge-red">⚠️ Discontinued: ${discCnt}</span>` : ""}
       </div>
+      <div class="admin-queue-summary">
+        <span class="badge badge-slate">Menunggu (${pendingCnt})</span>
+        <span class="badge badge-green">✅ Disetujui (${approvedCnt} — Total ${escapeHtml(formatRupiah(approvedTotalIdr))})</span>
+        <span class="badge badge-gold">↩️ Revisi (${revisionCnt})</span>
+        <span class="badge badge-red">❌ Ditolak (${rejectedCnt})</span>
+      </div>
+      <div class="admin-filter-pills">${filterBtns}</div>
       ${feedback ? `<div class="alert-box ${feedback.ok ? "ok" : "err"}">${escapeHtml(feedback.message)}</div>` : ""}
       ${
-        queueItems.length === 0
+        items.length === 0
           ? `<div class="empty-mini">Unggah satu atau beberapa file <code>reimburse_submission_*.json</code> dari dosen untuk melihat antrean verifikasi LP2M &amp; Keuangan.</div>`
-          : `<div class="table-wrap">
-               <table class="vega-table">
-                 <thead>
-                   <tr>
-                     <th>No</th><th>Dosen Pengusul</th><th>Sifat Pendataan</th><th>Jenis</th>
-                     <th>Judul Karya / Rekognisi</th><th>Jurnal / Instansi &amp; LYRA</th><th>Rekening / Surat Tugas</th><th>Aksi</th>
-                   </tr>
-                 </thead>
-                 <tbody>
-                   ${queueItems
-                     .map((item, idx) => {
-                       const isDisc = Boolean(item.detail?.lyra_check?.scopus_discontinued);
-                       const isReimb = item.sifat_pendataan === SIFAT_REIMBURSE;
-                       const kr = item.konfirmasi_reimburse || {};
-                       return `
-                       <tr class="${isDisc ? "row-disc" : ""}">
-                         <td>${idx + 1}</td>
-                         <td><b>${escapeHtml(item._meta?.author_name || item.authors?.[0]?.name || "-")}</b><br/><small>${escapeHtml(item._meta?.author_key || "-")} • ${escapeHtml(item.fakultas_penulis_1 || "-")}</small></td>
-                         <td><span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span></td>
-                         <td>${escapeHtml(item.jenis_publikasi)}</td>
-                         <td><b>${escapeHtml(item.judul_publikasi)}</b><br/><small>Tahun ${escapeHtml(String(item.tahun_publikasi || "-"))}</small></td>
-                         <td>
-                           ${escapeHtml(item.detail?.nama_jurnal || item.detail?.rekognisi_instansi || item.detail?.hki_nomor || "-")}
-                           ${item.detail?.peringkat_jurnal ? `<br/><span class="badge badge-teal">${escapeHtml(item.detail.peringkat_jurnal)}</span>` : ""}
-                           ${isDisc ? `<br/><span class="badge badge-red">⚠️ Discontinued</span>` : ""}
-                         </td>
-                         <td>
-                           ${
-                             isReimb
-                               ? `<small>${escapeHtml(kr.rekening_bank || "-")} — ${escapeHtml(kr.rekening_nomor || "-")}<br/>a.n. ${escapeHtml(kr.rekening_nama || "-")} (${escapeHtml(kr.rekening_kantor_cabang || "-")})<br/>ST: ${escapeHtml(kr.tanggal_surat_tugas || "-")}</small>`
-                               : `<span class="badge badge-slate">Non-Reimburse</span>`
-                           }
-                         </td>
-                         <td><button type="button" class="btn btn-sm" data-admin-print-sub="${idx}">🖨️ PDF</button></td>
-                       </tr>`;
-                     })
-                     .join("")}
-                 </tbody>
-               </table>
-             </div>`
+          : visible.length === 0
+            ? `<div class="empty-mini">Tidak ada item dengan filter status terpilih.</div>`
+            : `<div class="table-wrap">
+                 <table class="vega-table">
+                   <thead>
+                     <tr>
+                       <th>No</th><th>Dosen Pengusul</th><th>Sifat &amp; Jenis</th>
+                       <th>Judul Karya / Rekognisi</th><th>Jurnal / Instansi &amp; LYRA</th><th>Rekening / Surat Tugas</th><th>Keputusan LP2M</th><th>Aksi</th>
+                     </tr>
+                   </thead>
+                   <tbody>
+                     ${visible
+                       .map(({ item, origIdx, rev, status }, rowIdx) => {
+                         const isDisc = Boolean(item.detail?.lyra_check?.scopus_discontinued);
+                         const isReimb = item.sifat_pendataan === SIFAT_REIMBURSE;
+                         const kr = item.konfirmasi_reimburse || {};
+                         const statusBadge =
+                           status === "approved"
+                             ? `<span class="badge badge-green">✅ Disetujui</span>`
+                             : status === "revision_requested"
+                               ? `<span class="badge badge-gold">↩️ Revisi</span>`
+                               : status === "rejected"
+                                 ? `<span class="badge badge-red">❌ Ditolak</span>`
+                                 : `<span class="badge badge-slate">⏳ Menunggu</span>`;
+                         const amtHtml =
+                           status === "approved"
+                             ? `<div style="font-weight:700;color:#15803d;font-size:12px;margin-top:3px;">${escapeHtml(formatRupiah(rev.approved_amount_idr))}</div>`
+                             : "";
+                         const notePreview = rev.reviewer_notes
+                           ? `<div style="font-size:11.5px;color:#475569;margin-top:3px;max-width:210px;">📝 ${escapeHtml(rev.reviewer_notes.length > 90 ? rev.reviewer_notes.slice(0, 87) + "..." : rev.reviewer_notes)}</div>`
+                           : "";
+                         const overridePreview = rev.discontinued_override_reason
+                           ? `<div style="font-size:11px;color:#991b1b;margin-top:2px;max-width:210px;">⚠️ Override: ${escapeHtml(rev.discontinued_override_reason.length > 70 ? rev.discontinued_override_reason.slice(0, 67) + "..." : rev.discontinued_override_reason)}</div>`
+                           : "";
+
+                         return `
+                         <tr class="${isDisc ? "row-disc" : ""}">
+                           <td>${rowIdx + 1}</td>
+                           <td><b>${escapeHtml(item._meta?.author_name || item.authors?.[0]?.name || "-")}</b><br/><small>${escapeHtml(item._meta?.author_key || "-")} • ${escapeHtml(item.fakultas_penulis_1 || "-")}</small></td>
+                           <td><span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span><br/><small>${escapeHtml(item.jenis_publikasi)}</small></td>
+                           <td><b>${escapeHtml(item.judul_publikasi)}</b><br/><small>Tahun ${escapeHtml(String(item.tahun_publikasi || "-"))}</small></td>
+                           <td>
+                             ${escapeHtml(item.detail?.nama_jurnal || item.detail?.rekognisi_instansi || item.detail?.hki_nomor || "-")}
+                             ${item.detail?.peringkat_jurnal ? `<br/><span class="badge badge-teal">${escapeHtml(item.detail.peringkat_jurnal)}</span>` : ""}
+                             ${isDisc ? `<br/><span class="badge badge-red">⚠️ Discontinued</span>` : ""}
+                           </td>
+                           <td>
+                             ${
+                               isReimb
+                                 ? `<small>${escapeHtml(kr.rekening_bank || "-")} — ${escapeHtml(kr.rekening_nomor || "-")}<br/>a.n. ${escapeHtml(kr.rekening_nama || "-")} (${escapeHtml(kr.rekening_kantor_cabang || "-")})<br/>ST: ${escapeHtml(kr.tanggal_surat_tugas || "-")}</small>`
+                                 : `<span class="badge badge-slate">Non-Reimburse</span>`
+                             }
+                           </td>
+                           <td>
+                             ${statusBadge}
+                             ${amtHtml}
+                             ${notePreview}
+                             ${overridePreview}
+                           </td>
+                           <td>
+                             <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                               <button type="button" class="btn btn-sm btn-success" data-admin-decide="approved" data-admin-idx="${origIdx}">✅ Setujui</button>
+                               <button type="button" class="btn btn-sm btn-gold" data-admin-decide="revision_requested" data-admin-idx="${origIdx}">↩️ Revisi</button>
+                               <button type="button" class="btn btn-sm btn-danger" data-admin-decide="rejected" data-admin-idx="${origIdx}">❌ Tolak</button>
+                               <button type="button" class="btn btn-sm" data-admin-print-sub="${origIdx}">🖨️ Cetak</button>
+                               <button type="button" class="btn btn-sm" data-admin-del-sub="${origIdx}" title="Hapus item dari antrean">🗑️</button>
+                             </div>
+                           </td>
+                         </tr>`;
+                       })
+                       .join("")}
+                   </tbody>
+                 </table>
+               </div>`
       }
     </div>
   `;
