@@ -6,7 +6,7 @@
 
 > **"SINTA-nya ITB Asia Malang"** — Portal verifikasi kinerja publikasi & profil dosen ekosistem **ASTRA — LP2M Institut Teknologi dan Bisnis Asia Malang (072023)**.
 
-## Cakupan Data Terkini (`2026-12-04T01:48:10Z`)
+## Cakupan Data Terkini (`2026-12-04T07:48:59Z`)
 - **Total Dosen**: **84** (`76` ber-SINTA ID, `55` Aktif)
 - **Publikasi Terdeduplikasi**: **2,060** (`1,220` termatch LYRA `77.838` jurnal)
 - **Kuartil Scopus (LYRA)**: `Q1: 11`, `Q2: 17`, `Q3: 43`, `Q4: 33`

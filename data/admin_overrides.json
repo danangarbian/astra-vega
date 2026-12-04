@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-02T01:35:00Z",
+  "updated_at": "2026-12-04T07:45:00Z",
   "authors": {
     "5978888": {
       "profile": {
@@ -8,6 +8,62 @@
         "active": true,
         "pendidikan": "S3",
         "status_source": "Terverifikasi PDDikti (Admin LP2M)"
+      },
+      "books_added": [],
+      "books_edited": {},
+      "books_deleted": [],
+      "iprs_added": [],
+      "iprs_edited": {},
+      "iprs_deleted": []
+    },
+    "6094564": {
+      "profile": {
+        "pendidikan": "S3",
+        "pendidikan_source": "Terverifikasi Admin LP2M (Gelar Dr. + Link Ijazah S3)",
+        "updated_at": "2026-12-04T07:45:00Z",
+        "notes": "Validasi kualifikasi S3 dari gelar Dr. dan tautan Ijazah S3 Universitas Merdeka Malang pada Master LP2M; status_dosen tidak diubah sebelum tarik PDDikti live."
+      },
+      "books_added": [],
+      "books_edited": {},
+      "books_deleted": [],
+      "iprs_added": [],
+      "iprs_edited": {},
+      "iprs_deleted": []
+    },
+    "6149039": {
+      "profile": {
+        "pendidikan": "S3",
+        "pendidikan_source": "Terverifikasi Admin LP2M (Gelar Dr. + Link Ijazah S3)",
+        "updated_at": "2026-12-04T07:45:00Z",
+        "notes": "Validasi kualifikasi S3 dari gelar Dr. dan tautan Ijazah S3 Universitas Negeri Malang pada Master LP2M; status_dosen tidak diubah sebelum tarik PDDikti live."
+      },
+      "books_added": [],
+      "books_edited": {},
+      "books_deleted": [],
+      "iprs_added": [],
+      "iprs_edited": {},
+      "iprs_deleted": []
+    },
+    "6094405": {
+      "profile": {
+        "pendidikan": "S3",
+        "pendidikan_source": "Terverifikasi Admin LP2M (Gelar Dr. pada Master LP2M)",
+        "updated_at": "2026-12-04T07:45:00Z",
+        "notes": "Validasi kualifikasi S3 dari gelar Dr. dan Perguruan Tinggi S-3 Universitas Brawijaya pada Master LP2M; status_dosen tidak diubah sebelum tarik PDDikti live."
+      },
+      "books_added": [],
+      "books_edited": {},
+      "books_deleted": [],
+      "iprs_added": [],
+      "iprs_edited": {},
+      "iprs_deleted": []
+    },
+    "6143915": {
+      "profile": {
+        "pendidikan": "S3",
+        "pendidikan_source": "Terverifikasi Admin LP2M (Gelar Dr. pada Master LP2M)",
+        "updated_at": "2026-12-04T07:45:00Z",
+        "notes": "Validasi kualifikasi S3 dari gelar Dr. dan Perguruan Tinggi S-3 Universitas Negeri Malang pada Master LP2M; status_dosen (Ijin Belajar) tidak diubah sebelum tarik PDDikti live."
       },
       "books_added": [],
       "books_edited": {},
