@@ -4,7 +4,7 @@
     "nidn",
     "nuptk"
   ],
-  "generated_at": "2026-12-04T04:02:01Z",
+  "generated_at": "2026-12-04T12:25:14Z",
   "algorithm": "PBKDF2-SHA256",
   "iterations": 100000,
   "salt": "4aa2168cfa4a923207ef3b17a347525b",
@@ -1331,14 +1331,13 @@
       "role": "lecturer"
     },
     {
-      "user_hash": "5a261ac5b55de19a069643a76baf76263a7e5ae65782924b5c11e4acf6293a7b",
-      "user_salt": "3f6503e2e89a764a4fc53cdee798a4c7",
-      "verifier_hash": "4b86bf5257b9852f2bf752f774ba2c0c09f72de06497c8d64bc6f0740d9e93d1",
+      "user_hash": "4dbe4aafcd5174ccac0485d1ef49be6e5e662bf7427b5ab01e9b962151e7b3ac",
+      "user_salt": "1a5f138c07e363315d178bb052ada26d",
+      "verifier_hash": "763e8d9b9dd9963a06263d22cbed94da4df01ce095acff1419025373a0530c7d",
       "name": "Admin LP2M ITB Asia Malang",
       "prodi": "LP2M",
       "fakultas": "Institusi",
-      "role": "admin_lp2m",
-      "directory_salt": "b0ca7bdb917007474fda420a6776908a"
+      "role": "admin_lp2m"
     }
   ]
 }
