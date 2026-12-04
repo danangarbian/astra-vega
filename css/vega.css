@@ -456,6 +456,76 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
 }
 .ext-step-desc { font-size: 12px; color: #475569; margin-top: 3px; line-height: 1.45; }
 
+/* Publication Action Buttons & Sitasi Cepat Modal */
+.cby-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cite-blocks { display: flex; flex-direction: column; gap: 10px; }
+.cite-block { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+.cite-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.cite-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 9px 11px;
+}
+.cite-pre-code { font-family: Consolas, Monaco, monospace; font-size: 12px; }
+
+/* Lecturer Quick Workspace (Meja Kerja Saya) */
+.lecturer-workspace-card {
+  background: linear-gradient(125deg, #f0f9ff 0%, #f0fdfa 50%, #fffbeb 100%);
+  border: 1px solid #bae6fd;
+  margin-bottom: 14px;
+}
+.workspace-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.workspace-kpi {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+.workspace-kpi-lbl { font-size: 10.5px; color: var(--text-light); font-weight: 700; text-transform: uppercase; }
+.workspace-kpi-val { font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+.workspace-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Wizard Reimburse & Lapor Karya (#/pengajuan) */
+.wizard-track-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.wizard-track-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s;
+}
+.wizard-track-tab small { font-weight: 500; font-size: 11.5px; color: #64748b; }
+.wizard-track-tab:hover { border-color: #38bdf8; background: #f0f9ff; }
+.wizard-track-tab.active { border-color: #0284c7; background: linear-gradient(135deg, #e0f2fe 0%, #fffbeb 100%); color: #0f172a; box-shadow: var(--shadow-sm); }
+.wizard-section { border: 1px solid var(--border); border-radius: 9px; padding: 14px; margin-bottom: 14px; background: #ffffff; }
+.wizard-reimburse-box { background: linear-gradient(135deg, #fffbeb 0%, #ffffff 45%); border-color: #fcd34d; }
+.wizard-section-title { font-weight: 800; font-size: 13.5px; color: #0369a1; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px dashed #cbd5e1; }
+.wizard-authors-list { display: flex; flex-direction: column; gap: 8px; }
+.wizard-author-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+.wizard-radio-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding: 6px 0; font-size: 13px; }
+.wizard-radio-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; }
+
 @media (max-width: 1024px) {
   .authors-layout, .dash-two-col { grid-template-columns: 1fr; }
   .filter-bar, .deep-filter-grid { grid-template-columns: 1fr 1fr; }
@@ -468,7 +538,7 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
   .menu-toggle { display: inline-flex; }
   .author-card { grid-template-columns: 50px 1fr; }
   .author-scores { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; width: 100%; }
-  .filter-bar, .deep-filter-grid, .form-grid, .ext-steps-grid { grid-template-columns: 1fr; }
+  .filter-bar, .deep-filter-grid, .form-grid, .ext-steps-grid, .wizard-track-tabs, .wizard-author-row { grid-template-columns: 1fr; }
   .app-switcher .switcher-pill { display: none; }
 }
 @media (max-width: 480px) {

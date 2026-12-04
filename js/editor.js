@@ -92,15 +92,25 @@ function applySlotToList(items, slot, prefix) {
   return out;
 }
 
+function hasSlotEdits(slot) {
+  if (!slot) return false;
+  return Boolean(
+    Object.keys(slot.profile || {}).length ||
+    slot.books_added?.length ||
+    Object.keys(slot.books_edited || {}).length ||
+    slot.books_deleted?.length ||
+    slot.iprs_added?.length ||
+    Object.keys(slot.iprs_edited || {}).length ||
+    slot.iprs_deleted?.length
+  );
+}
+
 export function applyEditsToAuthor(authorData, authorKey, isAdmin = false) {
   const adminDraft = loadAdminDraft();
   const adminSlot = adminDraft.authors?.[authorKey] || null;
   const lecSlot = loadLecturerEdits(authorKey);
 
-  const hasLocalEdits = Boolean(
-    (lecSlot && (Object.keys(lecSlot.profile || {}).length || lecSlot.books_added?.length || Object.keys(lecSlot.books_edited || {}).length || lecSlot.books_deleted?.length)) ||
-    (isAdmin && adminSlot && (Object.keys(adminSlot.profile || {}).length || adminSlot.books_added?.length || Object.keys(adminSlot.books_edited || {}).length || adminSlot.books_deleted?.length || adminSlot.iprs_added?.length || Object.keys(adminSlot.iprs_edited || {}).length || adminSlot.iprs_deleted?.length))
-  );
+  const hasLocalEdits = Boolean(hasSlotEdits(lecSlot) || (isAdmin && hasSlotEdits(adminSlot)));
 
   if (!lecSlot && !adminSlot) {
     return { data: authorData, hasLocalEdits: false, hasLecturerSubmission: false };
@@ -193,11 +203,11 @@ export function deleteBookEdit(authorKey, bookId, asAdmin = false) {
   save();
 }
 
-export function upsertIprEdit(authorKey, iprPayload, existingId = "") {
-  const { slot, save } = getTargetSlot(authorKey, true);
+export function upsertIprEdit(authorKey, iprPayload, existingId = "", asAdmin = false) {
+  const { slot, save } = getTargetSlot(authorKey, asAdmin);
   const clean = {
     id: existingId || `ipr_local_${Date.now()}`,
-    source: "admin_lp2m",
+    source: asAdmin ? "admin_lp2m" : "lecturer_local",
     title: String(iprPayload.title || "").trim(),
     ip_type: String(iprPayload.ip_type || "Hak Cipta").trim(),
     application_number: String(iprPayload.application_number || "").trim(),
@@ -224,8 +234,10 @@ export function upsertIprEdit(authorKey, iprPayload, existingId = "") {
   return clean;
 }
 
-export function deleteIprEdit(authorKey, iprId) {
-  const { slot, save } = getTargetSlot(authorKey, true);
+export const saveIprEdit = upsertIprEdit;
+
+export function deleteIprEdit(authorKey, iprId, asAdmin = false) {
+  const { slot, save } = getTargetSlot(authorKey, asAdmin);
   const addedIdx = (slot.iprs_added || []).findIndex((i) => i.id === iprId);
   if (addedIdx >= 0) {
     slot.iprs_added.splice(addedIdx, 1);
@@ -295,10 +307,20 @@ export function mergeLecturerSubmissionIntoAdminDraft(submission) {
   for (const d of inc.books_deleted || []) {
     if (!cur.books_deleted.includes(d)) cur.books_deleted.push(d);
   }
+  for (const ip of inc.iprs_added || []) {
+    if (!cur.iprs_added.some((x) => x.id === ip.id)) cur.iprs_added.push(ip);
+  }
+  cur.iprs_edited = { ...cur.iprs_edited, ...(inc.iprs_edited || {}) };
+  for (const d of inc.iprs_deleted || []) {
+    if (!cur.iprs_deleted.includes(d)) cur.iprs_deleted.push(d);
+  }
   draft.authors[ak] = cur;
   saveAdminDraft(draft);
   return ak;
 }
+
+export const buildLecturerSubmissionPayload = buildLecturerUpdateSubmission;
+export const importLecturerSubmission = mergeLecturerSubmissionIntoAdminDraft;
 
 export function importPddiktiTextIntoAdminDraft(rawText, authorsIndex) {
   const text = String(rawText || "").trim();

@@ -5,6 +5,7 @@
 import { AstraAuthAdapter, matchSessionToAuthor } from "./auth-adapter.js";
 import { renderAuthorDetailPage } from "./author-view.js";
 import { renderBarChartSvg, renderDonutChart, renderHorizontalBarChart, renderYearlyTrendChart } from "./charts.js";
+import { renderCitationModalContent } from "./citation-format.js";
 import {
   applyLiveCacheToPub,
   fetchLiveOpenAlexDetail,
@@ -48,6 +49,24 @@ import {
   validateVegaExtensionPayload,
 } from "./importer.js";
 import { avatarFallbackDataUri, escapeHtml, formatNum, safeHref } from "./utils.js";
+import {
+  buildPrintableSubmissionHtml,
+  buildSubmissionExportPackage,
+  buildSubmissionsExcelXml,
+  computeDefaultSuratTugasDate,
+  createEmptySubmission,
+  deleteAuthorSubmission,
+  loadAuthorSubmissions,
+  lookupJournalInLyra,
+  normalizeSubmission,
+  renderAdminReimburseQueueCard,
+  renderPengajuanGateCard,
+  renderPengajuanPage,
+  SIFAT_REIMBURSE,
+  upsertAuthorSubmission,
+  validateAndParseSubmissionPackage,
+  validateSubmission,
+} from "./submission-wizard.js";
 
 export { escapeHtml, safeHref };
 
@@ -92,6 +111,11 @@ const state = {
   importTargetKey: "",
   importFeedback: null,
   adminFeedback: null,
+  pengajuanDraft: null,
+  pengajuanFeedback: null,
+  pengajuanLyraMsg: null,
+  adminReimburseQueue: [],
+  adminReimburseFeedback: null,
   localControl: {
     probed: false,
     active: false,
@@ -105,17 +129,33 @@ const state = {
 };
 
 function parseHashRoute() {
-  const raw = String(globalThis.location?.hash || "#/authors").replace(/^#/, "");
-  const parts = raw.split("/").filter(Boolean);
+  const rawFull = String(globalThis.location?.hash || "#/authors").replace(/^#/, "");
+  const [rawPath, rawQuery = ""] = rawFull.split("?");
+  const params = new URLSearchParams(rawQuery);
+  const parts = rawPath.split("/").filter(Boolean);
   if (parts[0] === "author" && parts[1]) {
-    return { page: "author", key: decodeURIComponent(parts[1]) };
+    return {
+      page: "author",
+      key: decodeURIComponent(parts[1]),
+      tab: params.get("tab") || "",
+      sim: params.get("sim") === "1",
+    };
   }
-  if (parts[0] === "dashboard") return { page: "dashboard", key: "" };
-  if (parts[0] === "deep-search") return { page: "deep-search", key: "" };
-  if (parts[0] === "discontinued") return { page: "discontinued", key: "" };
-  if (parts[0] === "import") return { page: "import", key: "" };
-  if (parts[0] === "admin") return { page: "admin", key: "" };
-  return { page: "authors", key: "" };
+  if (parts[0] === "dashboard") return { page: "dashboard", key: "", tab: "", sim: false };
+  if (parts[0] === "deep-search") return { page: "deep-search", key: "", tab: "", sim: false };
+  if (parts[0] === "discontinued") return { page: "discontinued", key: "", tab: "", sim: false };
+  if (parts[0] === "pengajuan") return { page: "pengajuan", key: "", tab: "", sim: false };
+  if (parts[0] === "import") return { page: "import", key: "", tab: "", sim: false };
+  if (parts[0] === "admin") return { page: "admin", key: "", tab: "", sim: false };
+  return { page: "authors", key: "", tab: "", sim: false };
+}
+
+function syncStateFromRoute(route) {
+  state.authorTab = route?.tab || "dashboard";
+  state.authorTabSearch = "";
+  state.showProjectsPanel = "";
+  state.simMode = Boolean(route?.sim);
+  state.simDeltas = {};
 }
 
 function navigate(hash) {
@@ -179,6 +219,118 @@ function getFilteredAuthors() {
   return filtered;
 }
 
+export function computeAuthorsSideStats(authorsList = []) {
+  const list = Array.isArray(authorsList) ? authorsList : [];
+  let withSinta = 0;
+  let activeCount = 0;
+  let mergedPublications = 0;
+  let scopus = 0;
+  let garuda = 0;
+  let gs = 0;
+  let wos = 0;
+  let discontinuedAlerts = 0;
+  const jabfung = {};
+
+  for (const a of list) {
+    if (a?.sinta_id) withSinta += 1;
+    if (a?.active) activeCount += 1;
+    const c = a?.counts || {};
+    mergedPublications += Number(c.merged_publications || 0);
+    scopus += Number(c.scopus || 0);
+    garuda += Number(c.garuda || 0);
+    gs += Number(c.gs || 0);
+    wos += Number(c.wos || 0);
+    discontinuedAlerts += Number(c.discontinued_alerts || 0);
+    const jf = String(a?.jabfung || "Tidak Diketahui").trim() || "Tidak Diketahui";
+    jabfung[jf] = (jabfung[jf] || 0) + 1;
+  }
+
+  const jabfungSorted = Object.fromEntries(
+    Object.entries(jabfung).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "id"))
+  );
+
+  return {
+    totalAuthors: list.length,
+    withSinta,
+    activeCount,
+    mergedPublications,
+    scopus,
+    garuda,
+    gs,
+    wos,
+    discontinuedAlerts,
+    jabfung: jabfungSorted,
+  };
+}
+
+function buildAuthorsScopeBadge(filters, totalCount) {
+  const f = filters || {};
+  const parts = [];
+  if (f.fakultas) parts.push(`Fakultas ${f.fakultas}`);
+  if (f.prodi) parts.push(`Prodi ${f.prodi}`);
+  if (f.jabfung) parts.push(`Jabfung ${f.jabfung}`);
+  if (String(f.q || "").trim()) parts.push(`Pencarian "${String(f.q).trim()}"`);
+  if (f.onlyDiscontinued) parts.push("Discontinued Alert");
+  if (parts.length === 0) {
+    return `Cakupan: Seluruh Kampus (${totalCount} Dosen)`;
+  }
+  return `Cakupan: ${parts.join(" • ")} — ${totalCount} Dosen`;
+}
+
+function renderLecturerWorkspaceCard() {
+  if (!auth.isAuthenticated() || auth.isAdmin()) return "";
+  const sess = auth.getSession();
+  const baseList = applyAdminDraftToIndex(state.authorsIndex);
+  const matched = matchSessionToAuthor(sess, baseList);
+  if (!matched) return "";
+
+  const c = matched.counts || {};
+  const cached = state.authorCache.get(matched.key);
+  const gsCites = cached?.dashboard?.stat_table?.gscholar?.citation;
+  const scCites = cached?.dashboard?.stat_table?.scopus?.citation;
+  const citeMain = cached ? formatNum(Number(gsCites || 0)) : "Memuat...";
+  const citeSub = cached ? `Scopus: ${formatNum(Number(scCites || 0))} • GS: ${formatNum(Number(gsCites || 0))}` : "Sinkron profil...";
+  const discCount = Number(c.discontinued_alerts || 0);
+
+  return `
+    <section class="card lecturer-workspace-card" id="lecturer-workspace-card">
+      <div class="card-title" style="margin-bottom:4px;">
+        <span>👋 Meja Kerja Saya — Halo, ${escapeHtml(matched.display_name || matched.name)}</span>
+        <span class="badge badge-teal">${escapeHtml(matched.prodi)} • ${escapeHtml(matched.fakultas)}</span>
+      </div>
+      <div class="workspace-kpis">
+        <div class="workspace-kpi">
+          <div class="workspace-kpi-lbl">Publikasi Saya</div>
+          <div class="workspace-kpi-val">${formatNum(c.merged_publications || 0)}</div>
+          <div class="kpi-sub">Scopus: ${Number(c.scopus || 0)} • GS: ${Number(c.gs || 0)}</div>
+        </div>
+        <div class="workspace-kpi">
+          <div class="workspace-kpi-lbl">Sitasi</div>
+          <div class="workspace-kpi-val">${escapeHtml(citeMain)}</div>
+          <div class="kpi-sub">${escapeHtml(citeSub)}</div>
+        </div>
+        <div class="workspace-kpi">
+          <div class="workspace-kpi-lbl">Skor SINTA</div>
+          <div class="workspace-kpi-val">${formatNum(matched.sinta_score_overall || 0)} <small style="font-size:12px;color:#475569;">/ ${formatNum(matched.sinta_score_3yr || 0)}</small></div>
+          <div class="kpi-sub">Overall / 3Yr (#${Number(matched.affil_rank_3yr || 0)})</div>
+        </div>
+        <div class="workspace-kpi">
+          <div class="workspace-kpi-lbl">Audit Discontinued</div>
+          <div class="workspace-kpi-val" style="color:${discCount > 0 ? "#b91c1c" : "#15803d"}">${discCount > 0 ? `⚠️ ${discCount} Artikel` : "✓ Bersih"}</div>
+          <div class="kpi-sub">${discCount > 0 ? "Periksa tab Mutation di profil" : "Tidak ada temuan"}</div>
+        </div>
+      </div>
+      <div class="workspace-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(matched.key)}">👤 Buka Profil &amp; Edit Data Saya</button>
+        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-pengajuan">📝 Ajukan Reimburse / Lapor Karya</button>
+        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-sim" data-key="${escapeHtml(matched.key)}">🧮 Simulator What-If SINTA</button>
+        <button type="button" class="btn btn-sm" id="btn-workspace-import">📥 Impor JSON VEGA Ext</button>
+        <button type="button" class="btn btn-sm" id="btn-workspace-export-xls" data-key="${escapeHtml(matched.key)}">📊 Export Excel Karya Saya</button>
+      </div>
+    </section>
+  `;
+}
+
 function buildAcademicRankSegments(jabfungMap) {
   const palette = {
     Profesor: "#f59e0b",
@@ -196,13 +348,18 @@ function buildAcademicRankSegments(jabfungMap) {
 
 function renderAllAuthorsPage() {
   const cs = state.campusSummary || {};
-  const totals = cs.totals || {};
   const dist = cs.distributions || {};
   const prodis = Object.keys(dist.prodi || {}).sort();
   const fakultas = Object.keys(dist.fakultas || {}).sort();
   const jabfungs = Object.keys(dist.jabatan_fungsional || {});
+  const isLoggedIn = auth.isAuthenticated();
+  const f = !isLoggedIn && state.filters.onlyDiscontinued
+    ? { ...state.filters, onlyDiscontinued: false }
+    : state.filters;
   const filtered = getFilteredAuthors();
-  const f = state.filters;
+  const sideStats = computeAuthorsSideStats(filtered);
+  const scopeBadgeText = buildAuthorsScopeBadge(f, sideStats.totalAuthors);
+  const workspaceHtml = renderLecturerWorkspaceCard();
 
   const listHtml =
     filtered.length === 0
@@ -230,7 +387,7 @@ function renderAllAuthorsPage() {
                     <span class="badge badge-slate">GS: ${Number(c.gs || 0)}</span>
                     <span class="badge ${a.active ? "badge-green" : "badge-slate"}">${a.active ? "Active" : "Non-Aktif"}</span>
                     ${a.verified ? `<span class="badge badge-gold">✓ Verified SINTA</span>` : `<span class="badge badge-slate">Belum Ada SINTA ID</span>`}
-                    ${disc > 0 ? `<span class="badge badge-red">⚠️ ${disc} Discontinued</span>` : ""}
+                    ${isLoggedIn && disc > 0 ? `<span class="badge badge-red">⚠️ ${disc} Discontinued</span>` : ""}
                   </div>
                 </div>
                 <div class="author-scores">
@@ -246,6 +403,7 @@ function renderAllAuthorsPage() {
           .join("");
 
   return `
+    ${workspaceHtml}
     <div class="authors-layout">
       <div>
         <div class="card" style="margin-bottom:14px;">
@@ -272,35 +430,44 @@ function renderAllAuthorsPage() {
             </select>
           </div>
           <div class="filter-subrow">
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" id="filter-disc" ${f.onlyDiscontinued ? "checked" : ""} />
-              <span>⚠️ Hanya tampilkan dosen dengan Discontinued Alert</span>
-            </label>
+            ${
+              isLoggedIn
+                ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                     <input type="checkbox" id="filter-disc" ${f.onlyDiscontinued ? "checked" : ""} />
+                     <span>⚠️ Hanya tampilkan dosen dengan Discontinued Alert</span>
+                   </label>`
+                : `<span class="badge badge-slate">🎓 Mode Publik / Mahasiswa — Klik profil dosen atau Deep Search untuk sitasi artikel</span>`
+            }
             <span>Menampilkan <b>${filtered.length}</b> dari <b>${state.authorsIndex.length}</b> dosen ITB Asia Malang</span>
           </div>
         </div>
         <div class="author-list">${listHtml}</div>
       </div>
 
-      <aside class="side-stack">
+      <aside class="side-stack" id="authors-side-summary">
+        <div class="badge badge-blue" id="authors-scope-badge" style="align-self:flex-start;padding:5px 10px;font-size:11.5px;white-space:normal;line-height:1.35;">📍 ${escapeHtml(scopeBadgeText)}</div>
         <div class="kpi-card">
           <div class="kpi-lbl">Total Authors</div>
-          <div class="kpi-val">${Number(cs.total_lecturers || state.authorsIndex.length)}</div>
-          <div class="kpi-sub">${Number(cs.lecturers_with_sinta || 0)} ber-SINTA ID • ${Number(cs.lecturers_active || 0)} Aktif</div>
+          <div class="kpi-val" id="side-total-authors">${sideStats.totalAuthors}</div>
+          <div class="kpi-sub">${sideStats.withSinta} ber-SINTA ID • ${sideStats.activeCount} Aktif</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-lbl">Total Publikasi Terdeduplikasi</div>
-          <div class="kpi-val">${formatNum(totals.merged_publications || 0)}</div>
-          <div class="kpi-sub">${formatNum(cs.lyra_crosscheck?.lyra_matched_publications || 0)} termatch LYRA</div>
+          <div class="kpi-val" id="side-total-pubs">${formatNum(sideStats.mergedPublications)}</div>
+          <div class="kpi-sub">Scopus: ${formatNum(sideStats.scopus)} • Garuda: ${formatNum(sideStats.garuda)} • GS: ${formatNum(sideStats.gs)}</div>
         </div>
-        <div class="kpi-card alert" style="cursor:pointer;" id="card-goto-disc">
-          <div class="kpi-lbl">⚠️ Discontinued Alerts (Scopus)</div>
-          <div class="kpi-val">${Number(totals.discontinued_alerts || 0)}</div>
-          <div class="kpi-sub">Klik untuk melihat audit jurnal Discontinued →</div>
-        </div>
+        ${
+          isLoggedIn
+            ? `<div class="kpi-card alert" style="cursor:pointer;" id="card-goto-disc">
+                 <div class="kpi-lbl">⚠️ Discontinued Alerts (Scopus)</div>
+                 <div class="kpi-val">${sideStats.discontinuedAlerts}</div>
+                 <div class="kpi-sub">Klik untuk melihat audit jurnal Discontinued →</div>
+               </div>`
+            : ""
+        }
         <div class="card">
           <div class="card-title">🎓 Academic Rank (Jabfung)</div>
-          ${renderDonutChart(buildAcademicRankSegments(dist.jabatan_fungsional), { size: 142, thickness: 24, centerLabel: "Dosen" })}
+          ${renderDonutChart(buildAcademicRankSegments(sideStats.jabfung), { size: 142, thickness: 24, centerLabel: "Dosen" })}
         </div>
       </aside>
     </div>
@@ -332,7 +499,11 @@ function renderCampusDashboardPage() {
       <div class="kpi-card"><div class="kpi-lbl">Publikasi Terdeduplikasi</div><div class="kpi-val">${formatNum(totals.merged_publications)}</div><div class="kpi-sub">${formatNum(lc.lyra_matched_publications)} Termatch LYRA</div></div>
       <div class="kpi-card"><div class="kpi-lbl">Scopus / Garuda / GS</div><div class="kpi-val">${formatNum(totals.scopus_documents)} / ${formatNum(totals.garuda_documents)}</div><div class="kpi-sub">GS: ${formatNum(totals.gs_documents)} • WoS: ${formatNum(totals.wos_documents)}</div></div>
       <div class="kpi-card"><div class="kpi-lbl">Riset & PkM (LP2M)</div><div class="kpi-val">${formatNum(totals.researches)} / ${formatNum(totals.services)}</div><div class="kpi-sub">Buku: ${totals.books || 0} • HKI: ${totals.iprs || 0}</div></div>
-      <div class="kpi-card alert" style="cursor:pointer;" id="dash-goto-disc"><div class="kpi-lbl">⚠️ Discontinued Alerts</div><div class="kpi-val">${totals.discontinued_alerts || 0}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} • Diamond: ${lc.diamond_oa_matched || 0}</div></div>
+      ${
+        isLoggedIn
+          ? `<div class="kpi-card alert" style="cursor:pointer;" id="dash-goto-disc"><div class="kpi-lbl">⚠️ Discontinued Alerts</div><div class="kpi-val">${totals.discontinued_alerts || 0}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} • Diamond: ${lc.diamond_oa_matched || 0}</div></div>`
+          : `<div class="kpi-card"><div class="kpi-lbl">Sitasi &amp; Open Access</div><div class="kpi-val">${formatNum(totals.total_yearly_citations || 0)}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} • Diamond OA: ${lc.diamond_oa_matched || 0}</div></div>`
+      }
     </div>
 
     <div class="charts-two-col">
@@ -436,17 +607,28 @@ async function ensureDiscontinuedAlerts() {
   return rows;
 }
 
-function renderDiscontinuedPage(rows) {
-  const isLoggedIn = auth.isAuthenticated();
+export function renderDiscontinuedGateCard() {
+  return `
+    <div class="card" id="discontinued-gate-card">
+      <div class="card-title">🔒 Audit Jurnal Scopus Discontinued</div>
+      <div class="alert-box info" style="margin-top:0;">
+        Halaman Audit Jurnal Discontinued khusus untuk <b>Dosen &amp; Admin LP2M ITB Asia Malang</b>.
+        Silakan masuk menggunakan <b>NIDN / NUPTK</b> atau akun <b>Admin LP2M</b> untuk melihat rincian audit internal.
+      </div>
+      <button class="btn btn-primary" type="button" id="btn-open-login-from-disc">🔐 Login Dosen / Admin</button>
+    </div>
+  `;
+}
+
+export function renderDiscontinuedPage(rows, isLoggedIn = auth.isAuthenticated()) {
+  if (!isLoggedIn) {
+    return renderDiscontinuedGateCard();
+  }
   return `
     <div class="card">
       <div class="card-title">
         <span>⚠️ Audit Publikasi di Jurnal Scopus Discontinued (${rows.length} Temuan)</span>
-        ${
-          isLoggedIn
-            ? `<button class="btn btn-sm btn-danger" id="btn-export-disc-xls">📊 Export Excel Audit (.xls)</button>`
-            : `<span class="badge badge-slate">🔒 Login untuk Export Audit</span>`
-        }
+        <button class="btn btn-sm btn-danger" id="btn-export-disc-xls">📊 Export Excel Audit (.xls)</button>
       </div>
       <div class="alert-box err" style="margin-top:0;">
         Daftar di bawah ini adalah publikasi dosen ITB Asia Malang yang terdeteksi berstatus <b>Discontinued</b> pada LYRA Reference Cache (Elsevier Oct 2026 + ScimagoJR). Verifikasi sebelum klaim akreditasi atau insentif.
@@ -817,6 +999,8 @@ function renderAdminPanelPage() {
       ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}">${escapeHtml(fb.message)}</div>` : ""}
     </div>
 
+    ${renderAdminReimburseQueueCard(state.adminReimburseQueue, state.adminReimburseFeedback)}
+
     <div class="card">
       <div class="card-title">📋 Daftar Cepat Status Keaktifan &amp; Pendidikan (${list.length} Dosen)</div>
       <div class="table-wrap">
@@ -856,8 +1040,16 @@ function renderAdminPanelPage() {
 function renderAuthBar() {
   const host = document.getElementById("topbar-auth");
   const adminNav = document.getElementById("nav-admin-link");
+  const discNav = document.getElementById("nav-discontinued");
+  const pengajuanNav = document.getElementById("nav-pengajuan");
   if (adminNav) {
     adminNav.classList.toggle("hidden", !auth.isAdmin());
+  }
+  if (discNav) {
+    discNav.classList.toggle("hidden", !auth.isAuthenticated());
+  }
+  if (pengajuanNav) {
+    pengajuanNav.classList.toggle("hidden", !auth.isAuthenticated());
   }
   if (!host) return;
   if (!auth.isAuthenticated()) {
@@ -872,6 +1064,161 @@ function renderAuthBar() {
     ${auth.isAdmin() ? `<a class="btn btn-gold btn-sm" href="#/admin">🛠️ Panel Admin</a>` : ""}
     <button class="btn btn-sm" id="btn-logout">Keluar</button>
   `;
+}
+
+function getCurrentPengajuanIdentity() {
+  const sess = auth.getSession() || {};
+  const matched = matchSessionToAuthor(sess, applyAdminDraftToIndex(state.authorsIndex));
+  if (matched) {
+    return {
+      authorKey: matched.sinta_id || matched.key,
+      storageKey: matched.key,
+      authorName: matched.display_name || matched.name || sess.name || "",
+      authorProfile: matched,
+    };
+  }
+  return {
+    authorKey: auth.isAdmin() ? "admin_lp2m" : String(sess.user_hash || "dosen").slice(0, 12),
+    storageKey: auth.isAdmin() ? "admin_lp2m" : String(sess.user_hash || "dosen").slice(0, 12),
+    authorName: sess.name || "Dosen ITB Asia Malang",
+    authorProfile: { display_name: sess.name || "", fakultas: sess.fakultas || "FTD" },
+  };
+}
+
+function syncPengajuanDraftFromDom() {
+  const cur = normalizeSubmission(state.pengajuanDraft || createEmptySubmission("publication_or_ipr", getCurrentPengajuanIdentity().authorProfile));
+  const val = (id) => {
+    const el = document.getElementById(id);
+    return el ? el.value : null;
+  };
+  const checkedVal = (name) => {
+    const el = document.querySelector(`input[name="${name}"]:checked`);
+    return el ? el.value : null;
+  };
+
+  const judul = val("wiz-judul");
+  if (judul !== null) cur.judul_publikasi = judul;
+  const fakultas = val("wiz-fakultas");
+  if (fakultas !== null) cur.fakultas_penulis_1 = fakultas;
+  const kesesuaian = val("wiz-kesesuaian");
+  if (kesesuaian !== null) cur.kesesuaian_bidang = kesesuaian;
+  const ketidaksesuaian = val("wiz-ketidaksesuaian");
+  if (ketidaksesuaian !== null) cur.penjelasan_ketidaksesuaian = ketidaksesuaian;
+
+  const lampSert = val("wiz-lamp-sert");
+  if (lampSert !== null) cur.lampiran.bukti_sertifikat_url = lampSert;
+
+  if (cur.track === "recognition_report") {
+    const kat = val("wiz-rek-kat");
+    if (kat !== null) cur.detail.rekognisi_kategori = kat;
+    const tgk = val("wiz-rek-tingkat");
+    if (tgk !== null) cur.detail.rekognisi_tingkat = tgk;
+    const inst = val("wiz-rek-instansi");
+    if (inst !== null) cur.detail.rekognisi_instansi = inst;
+    const mulai = val("wiz-rek-mulai");
+    if (mulai !== null) cur.detail.rekognisi_tahun_mulai = mulai;
+    const selesai = val("wiz-rek-selesai");
+    if (selesai !== null) cur.detail.rekognisi_tahun_selesai = selesai;
+    const desk = val("wiz-rek-desk");
+    if (desk !== null) cur.detail.rekognisi_deskripsi = desk;
+  } else {
+    const sifat = checkedVal("wiz-sifat");
+    if (sifat !== null) cur.sifat_pendataan = sifat;
+    const jenis = val("wiz-jenis");
+    if (jenis !== null) cur.jenis_publikasi = jenis;
+    const kat = val("wiz-kategori");
+    if (kat !== null) cur.kategori_publikasi = kat;
+    const tahun = val("wiz-tahun");
+    if (tahun !== null) cur.tahun_publikasi = Number(tahun || new Date().getFullYear());
+
+    const nameEls = document.querySelectorAll("[data-wiz-author-name]");
+    if (nameEls.length > 0) {
+      cur.authors = Array.from(nameEls).map((el) => {
+        const idx = el.getAttribute("data-wiz-author-name");
+        const affEl = document.querySelector(`[data-wiz-author-affil="${idx}"]`);
+        return { name: el.value, affiliation: affEl ? affEl.value : "" };
+      });
+    }
+
+    const jp = val("wiz-judul-penelitian");
+    if (jp !== null) cur.detail.judul_penelitian_pengabdian = jp;
+    const nj = val("wiz-nama-jurnal");
+    if (nj !== null) cur.detail.nama_jurnal = nj;
+    const issn = val("wiz-issn");
+    if (issn !== null) cur.detail.issn = issn;
+    const per = val("wiz-peringkat");
+    if (per !== null) cur.detail.peringkat_jurnal = per;
+    const vol = val("wiz-volume");
+    if (vol !== null) cur.detail.volume = vol;
+    const nom = val("wiz-nomor");
+    if (nom !== null) cur.detail.nomor = nom;
+    const hal = val("wiz-halaman");
+    if (hal !== null) cur.detail.halaman = hal;
+    const pen = val("wiz-penerbit");
+    if (pen !== null) cur.detail.penerbit = pen;
+    const doi = val("wiz-doi");
+    if (doi !== null) cur.detail.tautan_doi = doi;
+
+    const hj = val("wiz-hki-jenis");
+    if (hj !== null) cur.detail.hki_jenis = hj;
+    const hn = val("wiz-hki-nomor");
+    if (hn !== null) cur.detail.hki_nomor = hn;
+    const ht = val("wiz-hki-tgl");
+    if (ht !== null) cur.detail.hki_tanggal = ht;
+    const hp = val("wiz-hki-pemegang");
+    if (hp !== null) cur.detail.hki_pemegang = hp;
+
+    const bj = val("wiz-buku-jenis");
+    if (bj !== null) cur.detail.buku_jenis = bj;
+    const isbn = val("wiz-isbn");
+    if (isbn !== null) cur.detail.isbn = isbn;
+
+    const lp = val("wiz-lamp-peringkat");
+    if (lp !== null) cur.lampiran.bukti_peringkat_url = lp;
+    const ll = val("wiz-lamp-laporan");
+    if (ll !== null) cur.lampiran.laporan_penelitian_pkm_url = ll;
+    const la = val("wiz-lamp-apc");
+    if (la !== null) cur.lampiran.bukti_transfer_apc_url = la;
+
+    if (cur.sifat_pendataan === SIFAT_REIMBURSE) {
+      cur.konfirmasi_reimburse = cur.konfirmasi_reimburse || {};
+      const oa = checkedVal("wiz-oa");
+      if (oa !== null) cur.konfirmasi_reimburse.open_access = oa;
+      const ft = val("wiz-fulltext");
+      if (ft !== null) cur.konfirmasi_reimburse.link_full_text = ft;
+      const rb = val("wiz-rek-bank");
+      if (rb !== null) cur.konfirmasi_reimburse.rekening_bank = rb;
+      const rn = val("wiz-rek-no");
+      if (rn !== null) cur.konfirmasi_reimburse.rekening_nomor = rn;
+      const rnm = val("wiz-rek-nama");
+      if (rnm !== null) cur.konfirmasi_reimburse.rekening_nama = rnm;
+      const rc = val("wiz-rek-cabang");
+      if (rc !== null) cur.konfirmasi_reimburse.rekening_kantor_cabang = rc;
+      const tt = val("wiz-tgl-terbit");
+      if (tt !== null) cur.konfirmasi_reimburse.tanggal_terbit = tt;
+      const tst = val("wiz-tgl-st");
+      if (tst !== null) {
+        cur.konfirmasi_reimburse.tanggal_surat_tugas = tst;
+        cur.konfirmasi_reimburse.tanggal_surat_tugas_is_default_h_minus_3m = !String(tst).trim();
+      }
+      const konf = checkedVal("wiz-konf");
+      if (konf !== null) cur.konfirmasi_reimburse.pernyataan_konfirmasi = konf;
+    }
+  }
+
+  state.pengajuanDraft = normalizeSubmission(cur);
+  return state.pengajuanDraft;
+}
+
+function openPrintableHtmlWindow(htmlString, fallbackName = "pengajuan_vega.html") {
+  const win = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  if (win) {
+    win.document.open();
+    win.document.write(htmlString);
+    win.document.close();
+  } else {
+    triggerDownload(htmlString, "text/html;charset=utf-8;", fallbackName);
+  }
 }
 
 async function ensurePublicationsSearch() {
@@ -910,6 +1257,18 @@ async function renderApp({ preserveFocusId = null } = {}) {
     if (state.route.page === "authors") {
       crumbEl.textContent = "All Authors — Direktori Verifikasi Dosen ITB Asia Malang";
       viewEl.innerHTML = renderAllAuthorsPage();
+      if (auth.isAuthenticated() && !auth.isAdmin()) {
+        const matched = matchSessionToAuthor(auth.getSession(), applyAdminDraftToIndex(state.authorsIndex));
+        if (matched && !state.authorCache.has(matched.key) && !state.authorPreloading?.has(matched.key)) {
+          state.authorPreloading = state.authorPreloading || new Set();
+          state.authorPreloading.add(matched.key);
+          loadAuthorProfile(matched.key)
+            .then(() => {
+              if (state.route.page === "authors") renderApp();
+            })
+            .catch(() => {});
+        }
+      }
     } else if (state.route.page === "dashboard") {
       crumbEl.textContent = "Dashboard Akademik Kampus";
       viewEl.innerHTML = renderCampusDashboardPage();
@@ -926,9 +1285,33 @@ async function renderApp({ preserveFocusId = null } = {}) {
       });
     } else if (state.route.page === "discontinued") {
       crumbEl.textContent = "Audit Jurnal Scopus Discontinued";
-      viewEl.innerHTML = `<div class="card empty-mini">Memuat daftar temuan Discontinued dari profil dosen...</div>`;
-      const rows = await ensureDiscontinuedAlerts();
-      viewEl.innerHTML = renderDiscontinuedPage(rows);
+      if (!auth.isAuthenticated()) {
+        viewEl.innerHTML = renderDiscontinuedGateCard();
+      } else {
+        viewEl.innerHTML = `<div class="card empty-mini">Memuat daftar temuan Discontinued dari profil dosen...</div>`;
+        const rows = await ensureDiscontinuedAlerts();
+        viewEl.innerHTML = renderDiscontinuedPage(rows, true);
+      }
+    } else if (state.route.page === "pengajuan") {
+      crumbEl.textContent = "Wizard Pengajuan Reimburse & Lapor Karya";
+      if (!auth.isAuthenticated()) {
+        viewEl.innerHTML = renderPengajuanGateCard();
+      } else {
+        const idInfo = getCurrentPengajuanIdentity();
+        if (!state.pengajuanDraft) {
+          state.pengajuanDraft = createEmptySubmission("publication_or_ipr", idInfo.authorProfile);
+        }
+        const savedList = loadAuthorSubmissions(idInfo.storageKey);
+        viewEl.innerHTML = renderPengajuanPage({
+          isAuthenticated: true,
+          authorKey: idInfo.authorKey,
+          authorName: idInfo.authorName,
+          draft: state.pengajuanDraft,
+          savedList,
+          feedback: state.pengajuanFeedback,
+          lyraStatusMsg: state.pengajuanLyraMsg,
+        });
+      }
     } else if (state.route.page === "import") {
       crumbEl.textContent = "Impor JSON VEGA Extension";
       viewEl.innerHTML = renderImportPage();
@@ -972,13 +1355,34 @@ async function renderApp({ preserveFocusId = null } = {}) {
   }
 }
 
+async function copyTextSafe(text) {
+  try {
+    if (globalThis.navigator?.clipboard?.writeText) {
+      await globalThis.navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
+}
+
 function bindGlobalEvents() {
   globalThis.addEventListener("hashchange", () => {
-    state.authorTab = "dashboard";
-    state.authorTabSearch = "";
-    state.showProjectsPanel = "";
-    state.simMode = false;
-    state.simDeltas = {};
+    syncStateFromRoute(parseHashRoute());
     renderApp();
   });
 
@@ -1016,6 +1420,45 @@ function bindGlobalEvents() {
       return;
     }
 
+    const citeBtn = t.closest("[data-cite-pub]");
+    if (citeBtn) {
+      const modal = document.getElementById("citation-modal");
+      const body = document.getElementById("citation-modal-body");
+      try {
+        const pub = JSON.parse(citeBtn.getAttribute("data-cite-pub") || "{}");
+        if (modal && body) {
+          body.innerHTML = renderCitationModalContent(pub, pub.author_context || null);
+          modal.classList.remove("hidden");
+        }
+      } catch (err) {
+        if (body && modal) {
+          body.innerHTML = `<div class="alert-box err">Gagal memformat sitasi: ${escapeHtml(err.message)}</div>`;
+          modal.classList.remove("hidden");
+        }
+      }
+      return;
+    }
+
+    const copyCiteBtn = t.closest("[data-copy-cite]");
+    if (copyCiteBtn) {
+      const kind = copyCiteBtn.getAttribute("data-copy-cite");
+      const textEl = document.getElementById(`cite-text-${kind}`);
+      const toastEl = document.getElementById("cite-copy-toast");
+      if (textEl) {
+        const ok = await copyTextSafe(textEl.textContent || "");
+        if (ok) {
+          const orig = copyCiteBtn.textContent;
+          copyCiteBtn.textContent = "✓ Tersalin!";
+          if (toastEl) toastEl.classList.remove("hidden");
+          setTimeout(() => {
+            copyCiteBtn.textContent = orig;
+            if (toastEl) toastEl.classList.add("hidden");
+          }, 1800);
+        }
+      }
+      return;
+    }
+
     const deepBtn = t.closest("[data-deep-check]");
     if (deepBtn) {
       const modal = document.getElementById("deep-modal");
@@ -1036,7 +1479,7 @@ function bindGlobalEvents() {
     }
 
     const editBookBtn = t.closest("[data-edit-book]");
-    if (editBookBtn && state.route.key) {
+    if (editBookBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const bid = editBookBtn.getAttribute("data-edit-book");
       const { data } = await loadAuthorProfile(state.route.key);
       const book = (data.books || []).find((b, i) => String(b.id || `books_${i + 1}`) === bid);
@@ -1052,7 +1495,7 @@ function bindGlobalEvents() {
     }
 
     const delBookBtn = t.closest("[data-del-book]");
-    if (delBookBtn && state.route.key) {
+    if (delBookBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const bid = delBookBtn.getAttribute("data-del-book");
       if (bid) {
         deleteBookEdit(state.route.key, bid, auth.isAdmin());
@@ -1062,7 +1505,7 @@ function bindGlobalEvents() {
     }
 
     const editIprBtn = t.closest("[data-edit-ipr]");
-    if (editIprBtn && state.route.key && auth.isAdmin()) {
+    if (editIprBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const ipid = editIprBtn.getAttribute("data-edit-ipr");
       const { data } = await loadAuthorProfile(state.route.key);
       const ipr = (data.iprs || []).find((x, i) => String(x.id || `iprs_${i + 1}`) === ipid);
@@ -1078,10 +1521,10 @@ function bindGlobalEvents() {
     }
 
     const delIprBtn = t.closest("[data-del-ipr]");
-    if (delIprBtn && state.route.key && auth.isAdmin()) {
+    if (delIprBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const ipid = delIprBtn.getAttribute("data-del-ipr");
       if (ipid) {
-        deleteIprEdit(state.route.key, ipid);
+        deleteIprEdit(state.route.key, ipid, auth.isAdmin());
         renderApp();
       }
       return;
@@ -1091,7 +1534,7 @@ function bindGlobalEvents() {
       navigate("#/authors");
     } else if (t.id === "btn-close-editor-modal" || t.id === "editor-modal") {
       document.getElementById("editor-modal")?.classList.add("hidden");
-    } else if (t.id === "btn-add-book" && state.route.key) {
+    } else if (t.id === "btn-add-book" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
@@ -1100,7 +1543,7 @@ function bindGlobalEvents() {
         eb.innerHTML = renderBookModalForm(null);
         em.classList.remove("hidden");
       }
-    } else if (t.id === "btn-add-ipr" && state.route.key && auth.isAdmin()) {
+    } else if (t.id === "btn-add-ipr" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
@@ -1109,7 +1552,7 @@ function bindGlobalEvents() {
         eb.innerHTML = renderIprModalForm(null);
         em.classList.remove("hidden");
       }
-    } else if (t.id === "btn-edit-profile" && state.route.key) {
+    } else if (t.id === "btn-edit-profile" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const { data } = await loadAuthorProfile(state.route.key);
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
@@ -1216,6 +1659,165 @@ function bindGlobalEvents() {
       navigate("#/discontinued");
     } else if (t.id === "btn-close-deep-modal" || t.id === "deep-modal") {
       document.getElementById("deep-modal")?.classList.add("hidden");
+    } else if (t.id === "btn-close-citation-modal" || t.id === "citation-modal") {
+      document.getElementById("citation-modal")?.classList.add("hidden");
+    } else if (t.id === "btn-download-bib") {
+      const bibText = document.getElementById("cite-text-bibtex")?.textContent || "";
+      const bibKey = t.getAttribute("data-bib-key") || "citation";
+      if (bibText) {
+        triggerDownload(bibText + "\n", "application/x-bibtex;charset=utf-8;", `${bibKey}.bib`);
+      }
+    } else if (t.id === "btn-workspace-sim") {
+      const key = t.getAttribute("data-key");
+      if (key) {
+        navigate(`#/author/${encodeURIComponent(key)}?tab=metric&sim=1`);
+      }
+    } else if (t.id === "btn-workspace-pengajuan") {
+      const idInfo = getCurrentPengajuanIdentity();
+      state.pengajuanDraft = createEmptySubmission("publication_or_ipr", idInfo.authorProfile);
+      state.pengajuanFeedback = null;
+      state.pengajuanLyraMsg = null;
+      navigate("#/pengajuan");
+    } else if (t.closest("[data-reimburse-pub]")) {
+      const btn = t.closest("[data-reimburse-pub]");
+      try {
+        const pub = JSON.parse(btn.getAttribute("data-reimburse-pub") || "{}");
+        const idInfo = getCurrentPengajuanIdentity();
+        state.pengajuanDraft = createEmptySubmission("publication_or_ipr", idInfo.authorProfile, pub);
+        state.pengajuanFeedback = {
+          ok: true,
+          message: `✓ Data publikasi "${pub.title || ""}" diisi otomatis ke Wizard Reimburse. Lengkapi detail lampiran & rekening di bawah.`,
+        };
+        state.pengajuanLyraMsg = null;
+        navigate("#/pengajuan");
+      } catch {
+        // ignore invalid payload
+      }
+    } else if (t.closest("[data-wiz-track]")) {
+      const trackBtn = t.closest("[data-wiz-track]");
+      const newTrack = trackBtn.getAttribute("data-wiz-track");
+      const idInfo = getCurrentPengajuanIdentity();
+      state.pengajuanDraft = createEmptySubmission(newTrack, idInfo.authorProfile);
+      state.pengajuanFeedback = null;
+      state.pengajuanLyraMsg = null;
+      renderApp();
+    } else if (t.id === "btn-wiz-add-author") {
+      const cur = syncPengajuanDraftFromDom();
+      cur.authors.push({ name: "", affiliation: "Institut Teknologi dan Bisnis Asia Malang" });
+      state.pengajuanDraft = cur;
+      renderApp();
+    } else if (t.closest("[data-wiz-del-author]")) {
+      const idx = Number(t.closest("[data-wiz-del-author]").getAttribute("data-wiz-del-author"));
+      const cur = syncPengajuanDraftFromDom();
+      if (cur.authors.length > 1 && idx >= 0 && idx < cur.authors.length) {
+        cur.authors.splice(idx, 1);
+        state.pengajuanDraft = cur;
+        renderApp();
+      }
+    } else if (t.id === "btn-wiz-check-lyra") {
+      const cur = syncPengajuanDraftFromDom();
+      const allPubs = await ensurePublicationsSearch();
+      const res = await lookupJournalInLyra({
+        issn: cur.detail.issn,
+        journalName: cur.detail.nama_jurnal,
+        publicationsSearch: allPubs,
+        allowRemote: true,
+      });
+      if (res.matched) {
+        if (res.peringkat_jurnal) cur.detail.peringkat_jurnal = res.peringkat_jurnal;
+        if (res.issn && !cur.detail.issn) cur.detail.issn = res.issn;
+        cur.detail.lyra_check = {
+          matched: true,
+          status: res.status || "Matched",
+          scopus_discontinued: Boolean(res.scopus_discontinued),
+        };
+        state.pengajuanLyraMsg = {
+          ok: !res.scopus_discontinued,
+          message: res.scopus_discontinued
+            ? `⚠️ Ditemukan di ${res.source}: Status SCOPUS DISCONTINUED.`
+            : `✓ Ditemukan di ${res.source}: ${res.peringkat_jurnal || res.status}.`,
+        };
+      } else {
+        cur.detail.lyra_check = { matched: false, status: "Tidak ditemukan di cache lokal/LYRA", scopus_discontinued: false };
+        state.pengajuanLyraMsg = {
+          ok: false,
+          message: "Jurnal belum ditemukan pada cache lokal/LYRA berdasarkan ISSN/Judul tersebut. Silakan isi Peringkat Jurnal secara manual.",
+        };
+      }
+      state.pengajuanDraft = cur;
+      renderApp();
+    } else if (t.id === "btn-wiz-reset") {
+      const idInfo = getCurrentPengajuanIdentity();
+      const curTrack = state.pengajuanDraft?.track || "publication_or_ipr";
+      state.pengajuanDraft = createEmptySubmission(curTrack, idInfo.authorProfile);
+      state.pengajuanFeedback = null;
+      state.pengajuanLyraMsg = null;
+      renderApp();
+    } else if (t.closest("[data-wiz-edit]")) {
+      const id = t.closest("[data-wiz-edit]").getAttribute("data-wiz-edit");
+      const idInfo = getCurrentPengajuanIdentity();
+      const found = loadAuthorSubmissions(idInfo.storageKey).find((x) => x.id === id);
+      if (found) {
+        state.pengajuanDraft = normalizeSubmission(found);
+        state.pengajuanFeedback = { ok: true, message: `✏️ Mengedit pengajuan "${found.judul_publikasi}".` };
+        state.pengajuanLyraMsg = null;
+        renderApp();
+        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } else if (t.closest("[data-wiz-del]")) {
+      const id = t.closest("[data-wiz-del]").getAttribute("data-wiz-del");
+      const idInfo = getCurrentPengajuanIdentity();
+      deleteAuthorSubmission(idInfo.storageKey, id);
+      state.pengajuanFeedback = { ok: true, message: "✓ Pengajuan dihapus dari daftar lokal." };
+      renderApp();
+    } else if (t.closest("[data-wiz-print]")) {
+      const id = t.closest("[data-wiz-print]").getAttribute("data-wiz-print");
+      const idInfo = getCurrentPengajuanIdentity();
+      const found = loadAuthorSubmissions(idInfo.storageKey).find((x) => x.id === id);
+      if (found) {
+        openPrintableHtmlWindow(
+          buildPrintableSubmissionHtml(found, idInfo.authorProfile),
+          `VEGA_Pengajuan_${id}.html`
+        );
+      }
+    } else if (t.id === "btn-wiz-export-json") {
+      const idInfo = getCurrentPengajuanIdentity();
+      const savedList = loadAuthorSubmissions(idInfo.storageKey);
+      const pkg = buildSubmissionExportPackage(idInfo.authorKey, idInfo.authorName, savedList);
+      const safeKey = String(idInfo.authorKey || "dosen").replace(/[^a-zA-Z0-9_-]/g, "_");
+      triggerDownload(JSON.stringify(pkg, null, 2), "application/json;charset=utf-8;", `reimburse_submission_${safeKey}.json`);
+    } else if (t.id === "btn-wiz-export-xls") {
+      const idInfo = getCurrentPengajuanIdentity();
+      const savedList = loadAuthorSubmissions(idInfo.storageKey);
+      const xml = buildSubmissionsExcelXml(savedList);
+      const safeKey = String(idInfo.authorKey || "dosen").replace(/[^a-zA-Z0-9_-]/g, "_");
+      triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_Pengajuan_${safeKey}.xls`);
+    } else if (t.id === "btn-admin-export-reimburse-xls" && auth.isAdmin()) {
+      const xml = buildSubmissionsExcelXml(state.adminReimburseQueue);
+      triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Rekap_Antrean_Reimburse_LP2M.xls");
+    } else if (t.id === "btn-admin-clear-reimburse-queue" && auth.isAdmin()) {
+      state.adminReimburseQueue = [];
+      state.adminReimburseFeedback = { ok: true, message: "✓ Antrean rekap pengajuan dikosongkan." };
+      renderApp();
+    } else if (t.closest("[data-admin-print-sub]") && auth.isAdmin()) {
+      const idx = Number(t.closest("[data-admin-print-sub]").getAttribute("data-admin-print-sub"));
+      const item = state.adminReimburseQueue[idx];
+      if (item) {
+        openPrintableHtmlWindow(
+          buildPrintableSubmissionHtml(item, { display_name: item._meta?.author_name || item.authors?.[0]?.name || "" }),
+          `VEGA_Admin_Pengajuan_${item.id}.html`
+        );
+      }
+    } else if (t.id === "btn-workspace-import") {
+      navigate("#/import");
+    } else if (t.id === "btn-workspace-export-xls") {
+      const key = t.getAttribute("data-key");
+      if (key) {
+        const { data } = await loadAuthorProfile(key);
+        const xml = buildAuthorExcelXml(data);
+        const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
+        triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_${safe}.xls`);
+      }
     } else if (t.id === "btn-deep-prev") {
       state.deepPage = Math.max(1, state.deepPage - 1);
       renderApp();
@@ -1227,7 +1829,7 @@ function bindGlobalEvents() {
       const filtered = filterDeepPublications(allPubs, state.deepFilters);
       const xml = buildDeepSearchExcelXml(filtered);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Deep_Search_Publikasi.xls");
-    } else if (t.id === "btn-open-login" || t.id === "btn-open-login-from-import") {
+    } else if (t.id === "btn-open-login" || t.id === "btn-open-login-from-import" || t.id === "btn-open-login-from-disc" || t.id === "btn-open-login-from-pengajuan") {
       document.getElementById("login-modal")?.classList.remove("hidden");
       document.getElementById("login-error")?.classList.add("hidden");
       document.getElementById("login-nuptk")?.focus();
@@ -1307,6 +1909,12 @@ function bindGlobalEvents() {
       renderApp({ preserveFocusId: "author-tab-search" });
     } else if (t.id === "input-local-repo") {
       state.localControl.repoInput = t.value;
+    } else if (t.id === "wiz-tgl-terbit" || t.id === "wiz-tgl-st") {
+      const tt = document.getElementById("wiz-tgl-terbit")?.value || "";
+      const prevEl = document.getElementById("wiz-st-preview");
+      if (prevEl) {
+        prevEl.innerHTML = `Preview otomatis H-3 bulan: <b>${escapeHtml(computeDefaultSuratTugasDate(tt))}</b>`;
+      }
     } else if (t.hasAttribute("data-sim-code")) {
       const code = t.getAttribute("data-sim-code");
       state.simDeltas[code] = Math.max(0, parseFloat(t.value) || 0);
@@ -1331,7 +1939,36 @@ function bindGlobalEvents() {
     else if (t.id === "select-import-target") { state.importTargetKey = t.value; }
     else if (t.id === "chk-local-quick") { state.localControl.quickOnly = t.checked; renderApp(); }
     else if (t.id === "chk-local-fresh") { state.localControl.freshSinta = t.checked; renderApp(); }
-    else if (t.hasAttribute("data-admin-status") && auth.isAdmin()) {
+    else if (
+      state.route.page === "pengajuan" &&
+      (t.id === "wiz-jenis" || t.id === "wiz-kesesuaian" || t.getAttribute("name") === "wiz-sifat" || t.getAttribute("name") === "wiz-oa")
+    ) {
+      syncPengajuanDraftFromDom();
+      renderApp();
+    } else if (t.id === "input-admin-reimburse-json" && t.files?.length && auth.isAdmin()) {
+      try {
+        let added = 0;
+        const existingIds = new Set(state.adminReimburseQueue.map((x) => x.id));
+        for (const file of Array.from(t.files)) {
+          const parsed = JSON.parse(await file.text());
+          const res = validateAndParseSubmissionPackage(parsed);
+          for (const item of res.items) {
+            if (!existingIds.has(item.id)) {
+              state.adminReimburseQueue.push(item);
+              existingIds.add(item.id);
+              added += 1;
+            }
+          }
+        }
+        state.adminReimburseFeedback = {
+          ok: true,
+          message: `✓ Berhasil mengimpor ${added} item pengajuan dari ${t.files.length} berkas (Total antrean: ${state.adminReimburseQueue.length}).`,
+        };
+      } catch (err) {
+        state.adminReimburseFeedback = { ok: false, message: `Gagal mengimpor paket pengajuan: ${err.message}` };
+      }
+      renderApp();
+    } else if (t.hasAttribute("data-admin-status") && auth.isAdmin()) {
       const ak = t.getAttribute("data-admin-status");
       if (ak) {
         saveProfileEdit(ak, { status_dosen: t.value, status_source: "Terverifikasi PDDikti (Admin LP2M)" }, true);
@@ -1389,7 +2026,7 @@ function bindGlobalEvents() {
   document.addEventListener("submit", (ev) => {
     const form = ev.target;
     if (!(form instanceof HTMLFormElement)) return;
-    if (form.id === "form-edit-book" && state.route.key) {
+    if (form.id === "form-edit-book" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
       const editId = form.getAttribute("data-edit-id") || "";
       upsertBookEdit(
@@ -1408,7 +2045,7 @@ function bindGlobalEvents() {
       );
       document.getElementById("editor-modal")?.classList.add("hidden");
       renderApp();
-    } else if (form.id === "form-edit-ipr" && state.route.key && auth.isAdmin()) {
+    } else if (form.id === "form-edit-ipr" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
       const editId = form.getAttribute("data-edit-id") || "";
       upsertIprEdit(
@@ -1422,11 +2059,12 @@ function bindGlobalEvents() {
           inventor: document.getElementById("ed-ipr-inv")?.value,
           url: document.getElementById("ed-ipr-url")?.value,
         },
-        editId
+        editId,
+        auth.isAdmin()
       );
       document.getElementById("editor-modal")?.classList.add("hidden");
       renderApp();
-    } else if (form.id === "form-edit-profile" && state.route.key) {
+    } else if (form.id === "form-edit-profile" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
       const subjRaw = document.getElementById("ed-prof-subj")?.value || "";
       const subjects = subjRaw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -1447,6 +2085,25 @@ function bindGlobalEvents() {
       }
       saveProfileEdit(state.route.key, patch, auth.isAdmin());
       document.getElementById("editor-modal")?.classList.add("hidden");
+      renderApp();
+    } else if (form.id === "form-pengajuan-wizard" && auth.isAuthenticated()) {
+      ev.preventDefault();
+      const draft = syncPengajuanDraftFromDom();
+      const val = validateSubmission(draft);
+      if (!val.ok) {
+        state.pengajuanDraft = val.normalized;
+        state.pengajuanFeedback = { ok: false, message: val.errors.join(" ") };
+        renderApp();
+        return;
+      }
+      const idInfo = getCurrentPengajuanIdentity();
+      upsertAuthorSubmission(idInfo.storageKey, val.normalized);
+      state.pengajuanDraft = createEmptySubmission(val.normalized.track, idInfo.authorProfile);
+      state.pengajuanLyraMsg = null;
+      state.pengajuanFeedback = {
+        ok: true,
+        message: `✓ Pengajuan "${val.normalized.judul_publikasi}" (${val.normalized.sifat_pendataan}) tersimpan! Anda dapat Cetak PDF atau Unduh Paket JSON di bawah.`,
+      };
       renderApp();
     } else if (form.id === "form-local-git-push" && auth.isAdmin()) {
       ev.preventDefault();
@@ -1495,6 +2152,7 @@ function bindGlobalEvents() {
 }
 
 async function initApp() {
+  syncStateFromRoute(parseHashRoute());
   bindGlobalEvents();
   try {
     const [cs, idx] = await Promise.all([

@@ -32,9 +32,12 @@
           <span>🔎 Deep Search</span>
           <span class="nav-pill" id="nav-count-pubs">-</span>
         </a>
-        <a class="nav-link" href="#/discontinued" data-route="discontinued">
+        <a class="nav-link hidden" href="#/discontinued" data-route="discontinued" id="nav-discontinued">
           <span>⚠️ Audit Discontinued</span>
           <span class="nav-pill danger" id="nav-count-disc">25</span>
+        </a>
+        <a class="nav-link hidden" href="#/pengajuan" data-route="pengajuan" id="nav-pengajuan">
+          <span>📝 Reimburse &amp; Lapor Karya</span>
         </a>
         <a class="nav-link" href="#/import" data-route="import">
           <span>📥 Impor VEGA Extension</span>
@@ -132,6 +135,17 @@
       <div id="deep-modal-body">
         <div class="empty-mini">Memuat data sitasi langsung dari OpenAlex...</div>
       </div>
+    </div>
+  </div>
+
+  <!-- Sitasi Cepat Modal (APA 7 / IEEE / BibTeX — Mahasiswa & Publik) -->
+  <div class="modal-backdrop hidden" id="citation-modal" role="dialog" aria-modal="true" aria-labelledby="citation-modal-title">
+    <div class="modal-card wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="citation-modal-title" style="margin:0;color:#0f172a;">📋 Sitasi Cepat Artikel</h3>
+        <button class="btn btn-sm" id="btn-close-citation-modal" type="button">✕</button>
+      </div>
+      <div id="citation-modal-body"></div>
     </div>
   </div>
 

@@ -98,7 +98,7 @@ export function formatSourceLabel(src) {
   return "";
 }
 
-export function renderCitationsByYearBlock(pub, sparklineHtml = "", pubLookupKey = "") {
+export function renderCitationsByYearBlock(pub, sparklineHtml = "", pubLookupKey = "", opts = {}) {
   const cby = pub?.citations_by_year || {};
   const entries = Object.entries(cby)
     .filter(([y, v]) => /^\d{4}$/.test(String(y)) && Number(v || 0) > 0)
@@ -125,6 +125,54 @@ export function renderCitationsByYearBlock(pub, sparklineHtml = "", pubLookupKey
     })
   );
 
+  const citePayload = escapeHtml(
+    JSON.stringify({
+      id: pub?.id || pubLookupKey || "",
+      title: pub?.title || "",
+      authors: pub?.authors || "",
+      author_names: Array.isArray(pub?.author_names) ? pub.author_names : [],
+      author_context: opts?.authorContext || null,
+      venue: pub?.venue || "",
+      lyra_journal_title: pub?.lyra_journal_title || "",
+      year: pub?.year || "",
+      doi: pub?.doi || "",
+      url: pub?.url || "",
+      scholar_url: pub?.scholar_url || "",
+      google_scholar_url: pub?.google_scholar_url || "",
+      lyra_url: pub?.lyra_url || "",
+    })
+  );
+
+  const articleHref = safeHref(opts?.articleHref || pub?.url || pub?.scholar_url || pub?.google_scholar_url || pub?.lyra_url);
+  const doiHref = opts?.doiHref ? safeHref(opts.doiHref) : (pub?.doi ? safeHref(`https://doi.org/${pub.doi}`) : null);
+  const directHref = doiHref || articleHref;
+
+  const reimbursePayload = opts?.canReimburse
+    ? escapeHtml(
+        JSON.stringify({
+          title: pub?.title || "",
+          year: pub?.year || "",
+          venue: pub?.venue || "",
+          lyra_journal_title: pub?.lyra_journal_title || "",
+          doi: pub?.doi || "",
+          url: pub?.url || "",
+          google_scholar_url: pub?.google_scholar_url || "",
+          publisher: pub?.publisher || "",
+          open_access: pub?.open_access,
+          type_label: pub?.type_label || "",
+          rank_label: pub?.rank_label || "",
+          lyra_matched: Boolean(pub?.lyra_matched),
+          lyra_quartile: pub?.lyra_quartile || "",
+          quartile_sinta: pub?.quartile_sinta || "",
+          lyra_sinta_rank: pub?.lyra_sinta_rank || "",
+          sinta_accred: pub?.sinta_accred || "",
+          lyra_scopus_status: pub?.lyra_scopus_status || "",
+          lyra_discontinued_alert: Boolean(pub?.lyra_discontinued_alert),
+          lyra_issn: pub?.lyra_issn || pub?.issn || "",
+        })
+      )
+    : "";
+
   return `
     <div class="cby-row">
       ${
@@ -136,7 +184,12 @@ export function renderCitationsByYearBlock(pub, sparklineHtml = "", pubLookupKey
              </div>`
           : `<span class="cby-none">Rincian sitasi/tahun belum tersedia</span>`
       }
-      <button type="button" class="btn btn-sm" data-deep-check='${checkPayload}'>🔍 Deep Check Live (OpenAlex)</button>
+      <div class="cby-actions">
+        <button type="button" class="btn btn-sm btn-gold" data-cite-pub='${citePayload}'>📋 Sitasi</button>
+        <button type="button" class="btn btn-sm" data-deep-check='${checkPayload}'>🔍 Deep Check Live (OpenAlex)</button>
+        ${opts?.canReimburse ? `<button type="button" class="btn btn-sm btn-primary" data-reimburse-pub='${reimbursePayload}'>💰 Ajukan Reimburse</button>` : ""}
+        ${directHref ? `<a class="btn btn-sm" href="${escapeHtml(directHref)}" target="_blank" rel="noopener noreferrer">🔗 ${doiHref ? "Buka DOI" : "Buka Artikel"}</a>` : ""}
+      </div>
     </div>
   `;
 }

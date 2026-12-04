@@ -253,7 +253,10 @@ export async function fetchLiveOpenAlexDetail(pub) {
 }
 
 export function renderDeepSearchPage(allPubs, campusSummary, state) {
-  const f = state.deepFilters;
+  const rawF = state.deepFilters || {};
+  const f = !state.isAuthenticated && rawF.quality === "discontinued"
+    ? { ...rawF, quality: "all" }
+    : rawF;
   const dist = campusSummary?.distributions || {};
   const prodis = Object.keys(dist.prodi || {}).sort();
   const fakultas = Object.keys(dist.fakultas || {}).sort();
@@ -286,7 +289,7 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
         <select id="deep-quality" class="select">
           <option value="all" ${f.quality === "all" ? "selected" : ""}>Semua Indeks / Mutu</option>
           <option value="scopus_q" ${f.quality === "scopus_q" ? "selected" : ""}>Scopus Q1–Q4</option>
-          <option value="discontinued" ${f.quality === "discontinued" ? "selected" : ""}>⚠️ Discontinued Alert</option>
+          ${state.isAuthenticated ? `<option value="discontinued" ${f.quality === "discontinued" ? "selected" : ""}>⚠️ Discontinued Alert</option>` : ""}
           <option value="sinta_s" ${f.quality === "sinta_s" ? "selected" : ""}>SINTA S1–S6</option>
           <option value="oa" ${f.quality === "oa" ? "selected" : ""}>DOAJ / Diamond OA</option>
           <option value="has_cby" ${f.quality === "has_cby" ? "selected" : ""}>Punya Rincian Sitasi/Tahun</option>
@@ -366,7 +369,7 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
                         ${renderLyraBadges(p)}
                         ${(p.sources || []).map((s) => `<span class="badge badge-slate">${escapeHtml(s)}</span>`).join("")}
                       </div>
-                      ${renderCitationsByYearBlock(p, spark, p.id)}
+                      ${renderCitationsByYearBlock(p, spark, p.id, { articleHref: link, doiHref })}
                     </article>
                   `;
                 })

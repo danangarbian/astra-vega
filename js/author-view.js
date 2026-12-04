@@ -28,7 +28,7 @@ export const AUTHOR_TABS = [
   { id: "ipr", label: "IPR" },
 ];
 
-function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumber ini.", showSearch = false, query = "" } = {}) {
+function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumber ini.", showSearch = false, query = "", authorContext = null, canReimburse = false } = {}) {
   const q = query.trim().toLowerCase();
   const filtered = q
     ? (items || []).filter((it) =>
@@ -79,7 +79,7 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
               ${renderLyraBadges(p)}
               ${(p.sources || []).map((s) => `<span class="badge badge-slate">${escapeHtml(s)}</span>`).join("")}
             </div>
-            ${renderCitationsByYearBlock(p, spark, `auth_${idx}`)}
+            ${renderCitationsByYearBlock(p, spark, `auth_${idx}`, { authorContext, articleHref: linkHref, doiHref, canReimburse })}
           </div>
         `;
       })
@@ -555,13 +555,17 @@ export function renderAuthorDetailPage(authorData, state) {
       </div>
     `;
   } else if (activeTab === "scopus") {
-    bodyHtml = `<div class="card"><div class="card-title">📑 Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini." })}</div>`;
+    const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
+    bodyHtml = `<div class="card"><div class="card-title">📑 Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "google") {
-    bodyHtml = `<div class="card"><div class="card-title">🎓 Google Scholar & Publikasi Terpadu (${(authorData.google || []).length})</div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar." })}</div>`;
+    const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
+    bodyHtml = `<div class="card"><div class="card-title">🎓 Google Scholar & Publikasi Terpadu (${(authorData.google || []).length})</div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "wos") {
-    bodyHtml = `<div class="card"><div class="card-title">🌐 Dokumen Web of Science (${(authorData.wos || []).length})</div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini." })}</div>`;
+    const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
+    bodyHtml = `<div class="card"><div class="card-title">🌐 Dokumen Web of Science (${(authorData.wos || []).length})</div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "garuda") {
-    bodyHtml = `<div class="card"><div class="card-title">🦅 Artikel Garuda (${(authorData.garuda || []).length})</div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat." })}</div>`;
+    const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
+    bodyHtml = `<div class="card"><div class="card-title">🦅 Artikel Garuda (${(authorData.garuda || []).length})</div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "book") {
     const books = authorData.books || [];
     const localBanner = state.hasLocalEdits && !state.isAdmin
@@ -605,9 +609,15 @@ export function renderAuthorDetailPage(authorData, state) {
     }</div>`;
   } else if (activeTab === "ipr") {
     const iprs = authorData.iprs || [];
-    bodyHtml = `<div class="card"><div class="card-title">
+    const localBanner = state.hasLocalEdits && !state.isAdmin
+      ? `<div class="alert-box warn" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <span>✏️ Perubahan HKI / data tersimpan di browser ini. Unduh pengajuan untuk dikirim ke Admin LP2M.</span>
+           <div style="display:flex;gap:6px;"><button class="btn btn-sm btn-gold" id="btn-download-submission">📤 Unduh Pengajuan Update (.json)</button><button class="btn btn-sm" id="btn-reset-local-edits">↩ Reset</button></div>
+         </div>`
+      : "";
+    bodyHtml = `${localBanner}<div class="card"><div class="card-title">
       <span>🛡️ Daftar HKI / Paten / Hak Cipta (${iprs.length})</span>
-      ${state.isAdmin ? `<button class="btn btn-sm btn-primary" id="btn-add-ipr">➕ Tambah HKI</button>` : ""}
+      ${state.canEdit ? `<button class="btn btn-sm btn-primary" id="btn-add-ipr">➕ Tambah HKI</button>` : ""}
     </div>${
       iprs.length === 0
         ? `<div class="empty-mini">Belum ada data HKI tercatat.</div>`
@@ -619,7 +629,7 @@ export function renderAuthorDetailPage(authorData, state) {
                 <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
                   <div class="pub-title">${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ip.title)}</a>` : escapeHtml(ip.title)}</div>
                   ${
-                    state.isAdmin
+                    state.canEdit
                       ? `<div style="display:flex;gap:5px;flex-shrink:0;">
                            <button class="btn btn-sm" data-edit-ipr="${escapeHtml(ipid)}">✏️ Edit</button>
                            <button class="btn btn-sm btn-danger" data-del-ipr="${escapeHtml(ipid)}">🗑️ Hapus</button>
