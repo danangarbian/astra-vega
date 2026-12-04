@@ -162,7 +162,7 @@ function getFilteredAuthors() {
     if (f.jabfung && a.jabfung !== f.jabfung) return false;
     if (f.onlyDiscontinued && Number(a.counts?.discontinued_alerts || 0) <= 0) return false;
     if (q) {
-      const hay = `${a.display_name || ""} ${a.name || ""} ${a.sinta_id || ""} ${a.nidn || ""} ${a.prodi || ""} ${(a.subjects || []).join(" ")}`.toLowerCase();
+      const hay = `${a.display_name || ""} ${a.name || ""} ${a.sinta_id || ""} ${a.gscholar_id || ""} ${a.nidn || ""} ${a.prodi || ""} ${(a.subjects || []).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -477,14 +477,67 @@ function renderDiscontinuedPage(rows) {
   `;
 }
 
+function renderVegaExtensionDownloadCard() {
+  return `
+    <div class="card ext-download-card" style="margin-bottom:16px;">
+      <div class="card-title">
+        <span>🧩 Unduh &amp; Pasang VEGA Extension v3.0.0</span>
+        <span class="badge badge-gold">Chrome • Edge • Firefox</span>
+      </div>
+      <p style="margin:0 0 12px 0;color:#334155;">
+        Ekstensi browser resmi ekosistem <b>ASTRA</b> untuk membaca profil Google Scholar dosen secara langsung, mencocokkan jurnal terhadap <b>LYRA (77.838+ jurnal Scopus/SINTA/DOAJ/Discontinued)</b>, dan mengekspor file <code>VEGA_ASTRA_*.json</code> siap impor ke VEGA Web.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        <a class="btn btn-primary" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">⬇️ Unduh VEGA Ext v3.0.0 (.zip)</a>
+        <a class="btn btn-sm" href="./downloads/CARA_INSTALL_VEGA.md" target="_blank" rel="noopener noreferrer">📖 Baca Panduan Lengkap (CARA_INSTALL_VEGA.md)</a>
+      </div>
+      <div class="ext-steps-grid">
+        <div class="ext-step-item">
+          <div class="ext-step-num">1</div>
+          <div>
+            <strong>Unduh &amp; Ekstrak ZIP</strong>
+            <div class="ext-step-desc">Ekstrak <code>VEGA_Extension_v3.0.0.zip</code> ke folder permanen (misal <code>D:\\VEGA-Extension\\</code>) hingga terlihat file <code>manifest.json</code>.</div>
+          </div>
+        </div>
+        <div class="ext-step-item">
+          <div class="ext-step-num">2</div>
+          <div>
+            <strong>Pasang di Browser</strong>
+            <div class="ext-step-desc">
+              <b>Chrome/Edge:</b> buka <code>chrome://extensions/</code> atau <code>edge://extensions/</code> → aktifkan <b>Developer mode</b> → klik <b>Load unpacked</b> → pilih folder ekstrak.<br />
+              <b>Firefox:</b> buka <code>about:debugging#/runtime/this-firefox</code> → <b>Load Temporary Add-on...</b> → pilih <code>manifest.json</code>.
+            </div>
+          </div>
+        </div>
+        <div class="ext-step-item">
+          <div class="ext-step-num">3</div>
+          <div>
+            <strong>Sync Cache LYRA</strong>
+            <div class="ext-step-desc">Pin ikon <b>VEGA</b> di toolbar browser, buka popup-nya, lalu klik <b>🔄 Sync Cache LYRA Sekarang</b>.</div>
+          </div>
+        </div>
+        <div class="ext-step-item">
+          <div class="ext-step-num">4</div>
+          <div>
+            <strong>Ekspor JSON ASTRA &amp; Impor</strong>
+            <div class="ext-step-desc">Buka profil Google Scholar Anda, cek badge Q1–Q4 / S1–S6 / Discontinued, klik <b>🚀 Export JSON ASTRA</b>, lalu unggah di form bawah.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderImportPage() {
   const isLoggedIn = auth.isAuthenticated();
+  const downloadCard = renderVegaExtensionDownloadCard();
   if (!isLoggedIn) {
     return `
+      ${downloadCard}
       <div class="card">
         <div class="card-title">📥 Impor JSON VEGA Extension (Export JSON ASTRA)</div>
         <div class="alert-box info">
-          Fitur ini memerlukan autentikasi dosen/verifier LP2M. Silakan klik tombol <b>🔐 Login Dosen (SSO ASTRA)</b> pada bilah atas terlebih dahulu.
+          Fitur unggah &amp; penggabungan JSON memerlukan autentikasi dosen/verifier LP2M. Silakan klik tombol <b>🔐 Login Dosen / Admin</b> pada bilah atas terlebih dahulu.
         </div>
         <button class="btn btn-primary" id="btn-open-login-from-import">🔐 Login Dosen Sekarang</button>
       </div>
@@ -495,11 +548,12 @@ function renderImportPage() {
   const fb = state.importFeedback;
 
   return `
+    ${downloadCard}
     <div class="card" style="margin-bottom:16px;">
       <div class="card-title">📥 Impor Hasil Ekstraksi VEGA Extension (.json)</div>
       <p style="margin-top:0;color:#475569;">
         Unggah file <code>VEGA_ASTRA_*.json</code> hasil tombol <b>Export JSON ASTRA</b> pada VEGA Extension v3.0.0.
-        Sistem memvalidasi skema, mencocokkan profil dosen, melakukan deduplikasi otomatis (DOI &amp; Judul+Tahun), dan menyimpan overlay lokal di browser Anda.
+        Sistem memvalidasi skema, mencocokkan profil dosen (SINTA ID, Google Scholar ID, atau Nama), melakukan deduplikasi otomatis (DOI &amp; Judul+Tahun), dan menyimpan overlay lokal di browser Anda.
       </p>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
         <input type="file" id="input-vega-json" accept=".json,application/json" class="input" style="max-width:420px;" />

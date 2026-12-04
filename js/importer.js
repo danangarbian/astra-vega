@@ -46,7 +46,11 @@ export function matchPayloadToAuthor(payload, authorsIndex) {
     const bySinta = authorsIndex.find((a) => String(a.sinta_id || "").trim() === sid);
     if (bySinta) return bySinta;
   }
-  const gsid = String(auth.scholar_id || "").trim();
+  const gsid = String(auth.scholar_id || auth.gscholar_id || "").trim();
+  if (gsid) {
+    const byScholar = authorsIndex.find((a) => String(a.gscholar_id || "").trim() === gsid);
+    if (byScholar) return byScholar;
+  }
   const aKey = String(auth.author_key || "").trim();
   if (aKey) {
     const byKey = authorsIndex.find((a) => a.key === aKey);
@@ -63,9 +67,6 @@ export function matchPayloadToAuthor(payload, authorsIndex) {
       return n.length >= 5 && (rawName.includes(n) || n.includes(rawName));
     });
     if (partial) return partial;
-  }
-  if (gsid) {
-    // No gscholar_id on index, fallback null
   }
   return null;
 }

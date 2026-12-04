@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-02T10:07:38Z",
+  "generated_at": "2026-12-04T01:48:10Z",
   "institution": "Institut Teknologi dan Bisnis Asia Malang",
   "kode_pt": "072023",
   "total_lecturers": 84,
@@ -46,14 +46,14 @@
     "services": 1092,
     "recognitions": 186,
     "merged_publications": 2060,
-    "unique_publications": 1571,
-    "publications_with_yearly_citations": 722,
+    "unique_publications": 1567,
+    "publications_with_yearly_citations": 765,
     "citations_by_year_sources": {
-      "lppm_db": 421,
-      "lppm_db+openalex": 43,
-      "openalex": 258
+      "lppm_db": 418,
+      "lppm_db+openalex": 45,
+      "openalex": 302
     },
-    "total_yearly_citations": 7563,
+    "total_yearly_citations": 8044,
     "discontinued_alerts": 25
   },
   "citations_by_year": {
@@ -61,17 +61,17 @@
     "2013": 4,
     "2014": 7,
     "2015": 14,
-    "2016": 32,
-    "2017": 43,
-    "2018": 111,
-    "2019": 143,
-    "2020": 383,
-    "2021": 630,
-    "2022": 999,
-    "2023": 1421,
-    "2024": 1697,
-    "2025": 1345,
-    "2026": 733
+    "2016": 33,
+    "2017": 57,
+    "2018": 126,
+    "2019": 152,
+    "2020": 401,
+    "2021": 662,
+    "2022": 1038,
+    "2023": 1476,
+    "2024": 1764,
+    "2025": 1451,
+    "2026": 858
   },
   "publications_by_year": {
     "2008": 2,
@@ -82,15 +82,15 @@
     "2013": 4,
     "2014": 14,
     "2015": 27,
-    "2016": 27,
+    "2016": 26,
     "2017": 41,
     "2018": 59,
-    "2019": 54,
+    "2019": 53,
     "2020": 82,
     "2021": 119,
-    "2022": 160,
+    "2022": 159,
     "2023": 218,
-    "2024": 237,
+    "2024": 236,
     "2025": 286,
     "2026": 221,
     "2027": 1,
@@ -262,6 +262,6 @@
     "sinta_authors_harvested": 76,
     "lppm_local": "lppm_sqlite",
     "lyra_cache": "local_lyra_cache",
-    "openalex_cache_works": 1358
+    "openalex_cache_works": 1489
   }
 }

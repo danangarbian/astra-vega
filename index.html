@@ -45,14 +45,22 @@
       </nav>
 
       <div class="nav-section-label">Ekosistem ASTRA</div>
-      <nav class="nav-list">
+      <nav class="nav-list" aria-label="App Switcher Ekosistem ASTRA">
+        <a class="nav-link active" href="https://danangarbian.github.io/astra-vega/" aria-current="page">
+          <span>🌟 VEGA Web</span>
+          <span class="nav-pill">Aktif</span>
+        </a>
         <a class="nav-link" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">
-          <span>📚 Portal LYRA</span>
+          <span>📚 LYRA Jurnal</span>
           <span>↗</span>
         </a>
         <a class="nav-link" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">
-          <span>🛡️ Portal ASTRA</span>
+          <span>🛡️ ASTRA Web</span>
           <span>↗</span>
+        </a>
+        <a class="nav-link nav-download-ext" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">
+          <span>⬇️ Unduh VEGA Ext v3.0.0</span>
+          <span class="nav-pill">ZIP</span>
         </a>
       </nav>
 
@@ -72,7 +80,15 @@
             <div class="topbar-sub">SINTA Live + LP2M Local + LYRA Reference Cache + OpenAlex</div>
           </div>
         </div>
-        <div class="topbar-auth" id="topbar-auth"></div>
+        <div class="topbar-right">
+          <nav class="app-switcher" aria-label="Navigasi Ekosistem ASTRA">
+            <a class="switcher-pill active" href="https://danangarbian.github.io/astra-vega/" aria-current="page">🌟 VEGA Web</a>
+            <a class="switcher-pill" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">📚 LYRA Jurnal ↗</a>
+            <a class="switcher-pill" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">🛡️ ASTRA Web ↗</a>
+            <a class="btn btn-gold btn-sm switcher-dl" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">⬇️ Unduh VEGA Ext v3.0.0</a>
+          </nav>
+          <div class="topbar-auth" id="topbar-auth"></div>
+        </div>
       </header>
 
       <main class="vega-content" id="vega-view">
