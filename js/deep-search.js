@@ -7,6 +7,7 @@ import {
   escapeHtml,
   formatNum,
   formatSourceLabel,
+  iconSvg,
   renderCitationsByYearBlock,
   renderLyraBadges,
   safeHref,
@@ -276,66 +277,90 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
   return `
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">
-        <span>🔎 Deep Search Publikasi & Sitasi per Tahun (${formatNum(enrichedPubs.length)} Karya Unik ITB Asia)</span>
+        <span class="card-title-text">${iconSvg("search", 16)} Pencarian Publikasi &amp; Sitasi per Tahun (${formatNum(enrichedPubs.length)} Karya Unik ITB Asia)</span>
         ${
           state.isAuthenticated
-            ? `<button class="btn btn-sm btn-primary" id="btn-export-deep-xls">📊 Export Hasil Filter (.xls)</button>`
-            : `<span class="badge badge-slate">🔒 Login Dosen untuk Export Excel</span>`
+            ? `<button type="button" class="btn btn-sm btn-primary" id="btn-export-deep-xls">${iconSvg("download", 14)} Ekspor Hasil Filter (.xls)</button>`
+            : `<span class="badge badge-slate">${iconSvg("lock", 13)} Login Dosen untuk Ekspor Excel</span>`
         }
       </div>
 
       <div class="deep-filter-grid">
-        <input id="deep-q" class="input" type="search" placeholder="Cari Judul, Nama Dosen, Jurnal/Venue, ISSN, atau DOI..." value="${escapeHtml(f.q)}" />
-        <select id="deep-quality" class="select">
-          <option value="all" ${f.quality === "all" ? "selected" : ""}>Semua Indeks / Mutu</option>
-          <option value="scopus_q" ${f.quality === "scopus_q" ? "selected" : ""}>Scopus Q1–Q4</option>
-          ${state.isAuthenticated ? `<option value="discontinued" ${f.quality === "discontinued" ? "selected" : ""}>⚠️ Discontinued Alert</option>` : ""}
-          <option value="sinta_s" ${f.quality === "sinta_s" ? "selected" : ""}>SINTA S1–S6</option>
-          <option value="oa" ${f.quality === "oa" ? "selected" : ""}>DOAJ / Diamond OA</option>
-          <option value="has_cby" ${f.quality === "has_cby" ? "selected" : ""}>Punya Rincian Sitasi/Tahun</option>
-        </select>
-        <select id="deep-prodi" class="select">
-          <option value="">Semua Prodi</option>
-          ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
-        </select>
-        <select id="deep-fakultas" class="select">
-          <option value="">Semua Fakultas</option>
-          ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
-        </select>
-        <select id="deep-pubyear" class="select">
-          <option value="">Semua Tahun Terbit</option>
-          ${years.map((y) => `<option value="${escapeHtml(y)}" ${String(f.pubYear) === String(y) ? "selected" : ""}>Terbit ${escapeHtml(y)}</option>`).join("")}
-        </select>
-        <select id="deep-citedyear" class="select">
-          <option value="all" ${f.citedInYear === "all" ? "selected" : ""}>Disitasi Tahun: Semua</option>
-          <option value="2026" ${f.citedInYear === "2026" ? "selected" : ""}>Disitasi di 2026</option>
-          <option value="2025" ${f.citedInYear === "2025" ? "selected" : ""}>Disitasi di 2025</option>
-          <option value="2024" ${f.citedInYear === "2024" ? "selected" : ""}>Disitasi di 2024</option>
-          <option value="2023" ${f.citedInYear === "2023" ? "selected" : ""}>Disitasi di 2023</option>
-          <option value="2022" ${f.citedInYear === "2022" ? "selected" : ""}>Disitasi di 2022</option>
-          <option value="le_2021" ${f.citedInYear === "le_2021" ? "selected" : ""}>Disitasi &le; 2021</option>
-        </select>
-        <input id="deep-mincites" class="input" type="number" min="0" placeholder="Min. Sitasi" value="${Number(f.minCitations || 0) > 0 ? Number(f.minCitations) : ""}" />
-        <select id="deep-sort" class="select">
-          <option value="cites_desc" ${f.sort === "cites_desc" ? "selected" : ""}>Sort: Sitasi Tertinggi</option>
-          <option value="cites_2024_2026" ${f.sort === "cites_2024_2026" ? "selected" : ""}>Sort: Sitasi 2024–2026</option>
-          <option value="year_desc" ${f.sort === "year_desc" ? "selected" : ""}>Sort: Terbit Terbaru</option>
-          <option value="title_az" ${f.sort === "title_az" ? "selected" : ""}>Sort: Judul A–Z</option>
-        </select>
+        <div>
+          <label class="sr-only" for="deep-q">Cari Judul, Nama Dosen, Jurnal, ISSN, atau DOI</label>
+          <input id="deep-q" class="input" type="search" aria-label="Cari Judul, Nama Dosen, Jurnal, ISSN, atau DOI" placeholder="Cari Judul, Nama Dosen, Jurnal/Venue, ISSN, atau DOI..." value="${escapeHtml(f.q)}" />
+        </div>
+        <div>
+          <label class="sr-only" for="deep-quality">Filter Indeks atau Mutu Jurnal</label>
+          <select id="deep-quality" class="select" aria-label="Filter Indeks atau Mutu Jurnal">
+            <option value="all" ${f.quality === "all" ? "selected" : ""}>Semua Indeks / Mutu</option>
+            <option value="scopus_q" ${f.quality === "scopus_q" ? "selected" : ""}>Scopus Q1–Q4</option>
+            ${state.isAuthenticated ? `<option value="discontinued" ${f.quality === "discontinued" ? "selected" : ""}>Discontinued Alert</option>` : ""}
+            <option value="sinta_s" ${f.quality === "sinta_s" ? "selected" : ""}>SINTA S1–S6</option>
+            <option value="oa" ${f.quality === "oa" ? "selected" : ""}>DOAJ / Diamond OA</option>
+            <option value="has_cby" ${f.quality === "has_cby" ? "selected" : ""}>Punya Rincian Sitasi/Tahun</option>
+          </select>
+        </div>
+        <div>
+          <label class="sr-only" for="deep-prodi">Filter Program Studi</label>
+          <select id="deep-prodi" class="select" aria-label="Filter Program Studi">
+            <option value="">Semua Prodi</option>
+            ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="sr-only" for="deep-fakultas">Filter Fakultas</label>
+          <select id="deep-fakultas" class="select" aria-label="Filter Fakultas">
+            <option value="">Semua Fakultas</option>
+            ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="sr-only" for="deep-pubyear">Filter Tahun Terbit</label>
+          <select id="deep-pubyear" class="select" aria-label="Filter Tahun Terbit">
+            <option value="">Semua Tahun Terbit</option>
+            ${years.map((y) => `<option value="${escapeHtml(y)}" ${String(f.pubYear) === String(y) ? "selected" : ""}>Terbit ${escapeHtml(y)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="sr-only" for="deep-citedyear">Filter Tahun Disitasi</label>
+          <select id="deep-citedyear" class="select" aria-label="Filter Tahun Disitasi">
+            <option value="all" ${f.citedInYear === "all" ? "selected" : ""}>Disitasi Tahun: Semua</option>
+            <option value="2026" ${f.citedInYear === "2026" ? "selected" : ""}>Disitasi di 2026</option>
+            <option value="2025" ${f.citedInYear === "2025" ? "selected" : ""}>Disitasi di 2025</option>
+            <option value="2024" ${f.citedInYear === "2024" ? "selected" : ""}>Disitasi di 2024</option>
+            <option value="2023" ${f.citedInYear === "2023" ? "selected" : ""}>Disitasi di 2023</option>
+            <option value="2022" ${f.citedInYear === "2022" ? "selected" : ""}>Disitasi di 2022</option>
+            <option value="le_2021" ${f.citedInYear === "le_2021" ? "selected" : ""}>Disitasi &le; 2021</option>
+          </select>
+        </div>
+        <div>
+          <label class="sr-only" for="deep-mincites">Minimum Sitasi</label>
+          <input id="deep-mincites" class="input" type="number" min="0" aria-label="Minimum Sitasi" placeholder="Min. Sitasi" value="${Number(f.minCitations || 0) > 0 ? Number(f.minCitations) : ""}" />
+        </div>
+        <div>
+          <label class="sr-only" for="deep-sort">Urutkan Hasil Publikasi</label>
+          <select id="deep-sort" class="select" aria-label="Urutkan Hasil Publikasi">
+            <option value="cites_desc" ${f.sort === "cites_desc" ? "selected" : ""}>Urutkan: Sitasi Tertinggi</option>
+            <option value="cites_2024_2026" ${f.sort === "cites_2024_2026" ? "selected" : ""}>Urutkan: Sitasi 2024–2026</option>
+            <option value="year_desc" ${f.sort === "year_desc" ? "selected" : ""}>Urutkan: Terbit Terbaru</option>
+            <option value="title_az" ${f.sort === "title_az" ? "selected" : ""}>Urutkan: Judul A–Z</option>
+          </select>
+        </div>
       </div>
     </div>
 
     <div class="charts-two-col" style="margin-bottom:14px;">
       <div class="card">
-        <div class="card-title">📊 Ringkasan Hasil Pencarian Aktif</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Ringkasan Hasil Pencarian Aktif</span></div>
         <div class="kpi-grid" style="margin-bottom:0;">
           <div class="kpi-card"><div class="kpi-lbl">Artikel Cocok</div><div class="kpi-val">${formatNum(filtered.length)}</div><div class="kpi-sub">Halaman ${curPage} / ${totalPages}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Total Sitasi Agregat</div><div class="kpi-val">${formatNum(totalCites)}</div><div class="kpi-sub">Across filtered works</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">Total Sitasi Agregat</div><div class="kpi-val">${formatNum(totalCites)}</div><div class="kpi-sub">Dari karya hasil filter</div></div>
           <div class="kpi-card"><div class="kpi-lbl">Punya Sitasi/Tahun</div><div class="kpi-val">${formatNum(withCbyCount)}</div><div class="kpi-sub">LP2M DB &amp; OpenAlex</div></div>
         </div>
       </div>
       <div class="card">
-        <div class="card-title">📈 Tren Sitasi per Tahun (Hasil Filter Aktif)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("trend", 16)} Tren Sitasi per Tahun (Hasil Filter Aktif)</span></div>
         ${renderBarChartSvg(aggCby, { width: 460, height: 155, unitLabel: "sitasi" })}
       </div>
     </div>
@@ -343,7 +368,10 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
     <div class="card">
       ${
         slice.length === 0
-          ? `<div class="empty-mini">Tidak ada publikasi yang cocok dengan kriteria Deep Search.</div>`
+          ? `<div class="empty-mini">
+               <div>Tidak ada publikasi yang cocok dengan kriteria pencarian saat ini. Ubah kata kunci atau setel ulang filter.</div>
+               <button type="button" class="btn btn-sm btn-primary" id="btn-reset-deep-filter">${iconSvg("reset", 14)} Reset Filter Pencarian</button>
+             </div>`
           : `<div class="pub-list">
               ${slice
                 .map((p) => {
@@ -353,22 +381,21 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
                     .map((ak, i) => `<button type="button" class="link-chip" data-open-author="${escapeHtml(ak)}">${escapeHtml((p.author_names || [])[i] || ak)}</button>`)
                     .join(" ");
                   const spark = renderCitationSparklineSvg(p.citations_by_year);
+                  const lyraBadgesHtml = renderLyraBadges(p);
                   return `
                     <article class="pub-item ${p.lyra_discontinued_alert ? "disc" : ""}">
                       <div class="pub-title">
                         ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.title)}</a>` : escapeHtml(p.title)}
                       </div>
                       <div class="pub-meta">
-                        <span>👩‍🏫 ${authorsHtml}</span>
-                        ${p.venue ? `<span>📘 ${escapeHtml(p.venue)}</span>` : ""}
-                        ${p.year ? `<span>📅 ${escapeHtml(p.year)}</span>` : ""}
-                        <span>💬 <b>${Number(p.citations || 0)}</b> sitasi</span>
+                        <span>${iconSvg("user", 13)} ${authorsHtml}</span>
+                        ${p.venue ? `<span>${iconSvg("book", 13)} ${escapeHtml(p.venue)}</span>` : ""}
+                        ${p.year ? `<span>${iconSvg("calendar", 13)} ${escapeHtml(p.year)}</span>` : ""}
+                        <span><b>${Number(p.citations || 0)}</b> sitasi</span>
+                        ${p.lyra_issn ? `<span>ISSN ${escapeHtml(p.lyra_issn)}</span>` : ""}
                         ${doiHref ? `<a href="${escapeHtml(doiHref)}" target="_blank" rel="noopener noreferrer">DOI: ${escapeHtml(p.doi)}</a>` : ""}
                       </div>
-                      <div class="pub-badges" style="margin-bottom:6px;">
-                        ${renderLyraBadges(p)}
-                        ${(p.sources || []).map((s) => `<span class="badge badge-slate">${escapeHtml(s)}</span>`).join("")}
-                      </div>
+                      ${lyraBadgesHtml ? `<div class="pub-badges" style="margin-bottom:6px;">${lyraBadgesHtml}</div>` : ""}
                       ${renderCitationsByYearBlock(p, spark, p.id, { articleHref: link, doiHref })}
                     </article>
                   `;
@@ -377,9 +404,9 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
             </div>`
       }
       <div class="pagination-row">
-        <button class="btn btn-sm" id="btn-deep-prev" ${curPage <= 1 ? "disabled" : ""}>← Sebelumnya</button>
+        <button type="button" class="btn btn-sm" id="btn-deep-prev" ${curPage <= 1 ? "disabled" : ""}>← Sebelumnya</button>
         <span>Halaman <b>${curPage}</b> dari <b>${totalPages}</b> (${filtered.length} artikel)</span>
-        <button class="btn btn-sm" id="btn-deep-next" ${curPage >= totalPages ? "disabled" : ""}>Berikutnya →</button>
+        <button type="button" class="btn btn-sm" id="btn-deep-next" ${curPage >= totalPages ? "disabled" : ""}>Berikutnya →</button>
       </div>
     </div>
   `;
@@ -401,29 +428,29 @@ export function renderDeepModalContent(pub, detail) {
 
   return `
     <div style="margin-bottom:10px;">
-      <div style="font-weight:800;font-size:15px;color:#0b132b;margin-bottom:4px;">${escapeHtml(pub.title)}</div>
-      <div style="font-size:12.5px;color:#475569;display:flex;flex-wrap:wrap;gap:10px;">
-        <span>📘 ${escapeHtml(pub.venue || "-")}</span>
-        <span>📅 ${escapeHtml(pub.year || "-")}</span>
-        <span>💬 Total Sitasi: <b>${Math.max(Number(pub.citations || 0), Number(detail?.cited_by_count || 0))}</b></span>
+      <div style="font-weight:800;font-size:15px;color:#0f172a;margin-bottom:4px;">${escapeHtml(pub.title)}</div>
+      <div style="font-size:12.5px;color:#475569;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <span>${iconSvg("book", 14)} ${escapeHtml(pub.venue || "-")}</span>
+        <span>${iconSvg("calendar", 14)} ${escapeHtml(pub.year || "-")}</span>
+        <span>Total Sitasi: <b>${Math.max(Number(pub.citations || 0), Number(detail?.cited_by_count || 0))}</b></span>
         ${srcLabel ? `<span class="badge badge-teal">${escapeHtml(srcLabel)}</span>` : ""}
         ${detail?.is_oa ? `<span class="badge badge-green">Open Access (${escapeHtml(detail.oa_status || "OA")})</span>` : ""}
       </div>
-      <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
-        ${doiUrl ? `<a class="btn btn-sm" href="${escapeHtml(doiUrl)}" target="_blank" rel="noopener noreferrer">DOI: ${escapeHtml(doi)} ↗</a>` : ""}
-        ${oaUrl ? `<a class="btn btn-sm" href="${escapeHtml(oaUrl)}" target="_blank" rel="noopener noreferrer">OpenAlex Work ↗</a>` : ""}
+      <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;">
+        ${doiUrl ? `<a class="btn btn-sm" href="${escapeHtml(doiUrl)}" target="_blank" rel="noopener noreferrer">DOI: ${escapeHtml(doi)} <span aria-hidden="true">↗</span></a>` : ""}
+        ${oaUrl ? `<a class="btn btn-sm" href="${escapeHtml(oaUrl)}" target="_blank" rel="noopener noreferrer">OpenAlex Work <span aria-hidden="true">↗</span></a>` : ""}
       </div>
     </div>
 
-    ${detail && detail.found === false ? `<div class="alert-box info">${escapeHtml(detail.message)}</div>` : ""}
+    ${detail && detail.found === false ? `<div class="alert-box info" role="status">${escapeHtml(detail.message)}</div>` : ""}
 
     <div class="card" style="margin-bottom:12px;padding:12px;">
-      <div class="card-title" style="margin-bottom:6px;">📊 Grafik Sitasi per Tahun</div>
+      <div class="card-title" style="margin-bottom:6px;"><span class="card-title-text">${iconSvg("chart", 15)} Grafik Sitasi per Tahun</span></div>
       ${renderBarChartSvg(mergedCby, { width: 520, height: 175, unitLabel: "sitasi" })}
     </div>
 
     <div class="card" style="padding:12px;">
-      <div class="card-title" style="margin-bottom:8px;">📚 Artikel Penyitasi Terbaru (Who Cited This Paper — Maks 10)</div>
+      <div class="card-title" style="margin-bottom:8px;"><span class="card-title-text">${iconSvg("book", 15)} Artikel Penyitasi Terbaru (Maks. 10)</span></div>
       ${
         citing.length === 0
           ? `<div class="empty-mini">Belum ada daftar artikel penyitasi dari OpenAlex untuk karya ini.</div>`
@@ -433,9 +460,9 @@ export function renderDeepModalContent(pub, detail) {
                 return `<div class="pub-item" style="padding:8px 10px;">
                   <div class="pub-title" style="font-size:13px;">${cLink ? `<a href="${escapeHtml(cLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(cw.title)}</a>` : escapeHtml(cw.title)}</div>
                   <div class="pub-meta" style="margin-bottom:0;">
-                    <span>👤 ${escapeHtml(cw.first_author)}</span>
-                    <span>📘 ${escapeHtml(cw.venue)}</span>
-                    <span>📅 ${escapeHtml(cw.year)}</span>
+                    <span>${iconSvg("user", 13)} ${escapeHtml(cw.first_author)}</span>
+                    <span>${iconSvg("book", 13)} ${escapeHtml(cw.venue)}</span>
+                    <span>${iconSvg("calendar", 13)} ${escapeHtml(cw.year)}</span>
                   </div>
                 </div>`;
               })

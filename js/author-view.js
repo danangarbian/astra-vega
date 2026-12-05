@@ -10,22 +10,23 @@ import {
   escapeHtml,
   formatIdr,
   formatNum,
+  iconSvg,
   renderCitationsByYearBlock,
   renderLyraBadges,
   safeHref,
 } from "./utils.js";
 
 export const AUTHOR_TABS = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "profile", label: "Profile" },
-  { id: "mutation", label: "Mutation" },
-  { id: "metric", label: "Metric" },
+  { id: "dashboard", label: "Dasbor" },
+  { id: "profile", label: "Profil" },
+  { id: "mutation", label: "Mutasi & Rekognisi" },
+  { id: "metric", label: "Metrik V3" },
   { id: "scopus", label: "Scopus" },
-  { id: "google", label: "Google" },
+  { id: "google", label: "Google Scholar" },
   { id: "wos", label: "WoS" },
   { id: "garuda", label: "Garuda" },
-  { id: "book", label: "Book" },
-  { id: "ipr", label: "IPR" },
+  { id: "book", label: "Buku" },
+  { id: "ipr", label: "HKI" },
 ];
 
 function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumber ini.", showSearch = false, query = "", authorContext = null, canReimburse = false } = {}) {
@@ -39,11 +40,17 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
     : items || [];
 
   const searchBar = showSearch
-    ? `<div style="margin-bottom:12px;"><input id="author-tab-search" class="input" type="search" placeholder="Cari judul, jurnal/venue, penulis, DOI, atau tahun..." value="${escapeHtml(query)}" /></div>`
+    ? `<div style="margin-bottom:12px;">
+         <label class="sr-only" for="author-tab-search">Cari dokumen pada tab ini</label>
+         <input id="author-tab-search" class="input" type="search" aria-label="Cari judul, jurnal, penulis, DOI, atau tahun" placeholder="Cari judul, jurnal/venue, penulis, DOI, atau tahun..." value="${escapeHtml(query)}" />
+       </div>`
     : "";
 
   if (filtered.length === 0) {
-    return `${searchBar}<div class="empty-mini">${escapeHtml(emptyMsg)}</div>`;
+    return `${searchBar}<div class="empty-mini">
+      <div>${escapeHtml(emptyMsg)}</div>
+      ${q ? `<button type="button" class="btn btn-sm btn-primary" id="btn-reset-author-tab-search">${iconSvg("reset", 14)} Reset Pencarian</button>` : ""}
+    </div>`;
   }
 
   return (
@@ -57,6 +64,7 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
         const gsHref = safeHref(p.google_scholar_url);
         const doiHref = p.doi ? safeHref(`https://doi.org/${p.doi}`) : null;
         const spark = renderCitationSparklineSvg(p.citations_by_year);
+        const lyraBadgesHtml = renderLyraBadges(p);
         return `
           <div class="pub-item ${disc ? "disc" : ""}">
             <div class="pub-title">
@@ -67,18 +75,16 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
               }
             </div>
             <div class="pub-meta">
-              ${p.venue ? `<span>📘 ${escapeHtml(p.venue)}</span>` : ""}
-              ${p.year ? `<span>📅 ${escapeHtml(p.year)}</span>` : ""}
-              <span>💬 <b>${Number(p.citations || 0)}</b> sitasi</span>
-              ${p.author_order ? `<span>👤 Urutan ${escapeHtml(p.author_order)}</span>` : ""}
-              ${p.authors ? `<span>✍️ ${escapeHtml(p.authors)}</span>` : ""}
+              ${p.venue ? `<span>${iconSvg("book", 13)} ${escapeHtml(p.venue)}</span>` : ""}
+              ${p.year ? `<span>${iconSvg("calendar", 13)} ${escapeHtml(p.year)}</span>` : ""}
+              <span><b>${Number(p.citations || 0)}</b> sitasi</span>
+              ${p.author_order ? `<span>${iconSvg("user", 13)} Urutan ${escapeHtml(p.author_order)}</span>` : ""}
+              ${p.authors ? `<span>Penulis: ${escapeHtml(p.authors)}</span>` : ""}
+              ${p.lyra_issn ? `<span>ISSN ${escapeHtml(p.lyra_issn)}</span>` : ""}
               ${doiHref ? `<a href="${escapeHtml(doiHref)}" target="_blank" rel="noopener noreferrer">DOI: ${escapeHtml(p.doi)}</a>` : ""}
               ${gsHref && gsHref !== linkHref ? `<a href="${escapeHtml(gsHref)}" target="_blank" rel="noopener noreferrer">Google Scholar</a>` : ""}
             </div>
-            <div class="pub-badges" style="margin-bottom:6px;">
-              ${renderLyraBadges(p)}
-              ${(p.sources || []).map((s) => `<span class="badge badge-slate">${escapeHtml(s)}</span>`).join("")}
-            </div>
+            ${lyraBadgesHtml ? `<div class="pub-badges" style="margin-bottom:6px;">${lyraBadgesHtml}</div>` : ""}
             ${renderCitationsByYearBlock(p, spark, `auth_${idx}`, { authorContext, articleHref: linkHref, doiHref, canReimburse })}
           </div>
         `;
@@ -90,7 +96,7 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
 
 function renderProjectsBlock(items, kindLabel) {
   if (!items || items.length === 0) {
-    return `<div class="empty-mini">Belum ada catatan ${escapeHtml(kindLabel)} untuk dosen ini.</div>`;
+    return `<div class="empty-mini">Belum ada catatan ${escapeHtml(kindLabel)} di LP2M atau SINTA untuk dosen ini.</div>`;
   }
   return `<div class="pub-list">` +
     items
@@ -99,7 +105,7 @@ function renderProjectsBlock(items, kindLabel) {
           .map((pr) => {
             const href = safeHref(pr.url);
             return href
-              ? `<a class="btn btn-sm" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">🔗 ${escapeHtml(pr.label || "Bukti Drive")}</a>`
+              ? `<a class="btn btn-sm" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 13)} ${escapeHtml(pr.label || "Bukti Drive")}</a>`
               : "";
           })
           .filter(Boolean)
@@ -108,10 +114,10 @@ function renderProjectsBlock(items, kindLabel) {
           <div class="pub-item">
             <div class="pub-title">${escapeHtml(it.title)}</div>
             <div class="pub-meta">
-              ${it.leader ? `<span>👤 Ketua: ${escapeHtml(it.leader)}</span>` : ""}
-              ${it.scheme ? `<span>🏷️ ${escapeHtml(it.scheme)}</span>` : ""}
-              ${it.year ? `<span>📅 ${escapeHtml(it.year)}</span>` : ""}
-              ${it.funding_idr ? `<span>💰 ${escapeHtml(formatIdr(it.funding_idr))}</span>` : ""}
+              ${it.leader ? `<span>${iconSvg("user", 13)} Ketua: ${escapeHtml(it.leader)}</span>` : ""}
+              ${it.scheme ? `<span>Skema: ${escapeHtml(it.scheme)}</span>` : ""}
+              ${it.year ? `<span>${iconSvg("calendar", 13)} ${escapeHtml(it.year)}</span>` : ""}
+              ${it.funding_idr ? `<span>${iconSvg("wallet", 13)} ${escapeHtml(formatIdr(it.funding_idr))}</span>` : ""}
               ${it.status ? `<span class="badge badge-green">${escapeHtml(it.status)}</span>` : ""}
             </div>
             ${proofs ? `<div class="pub-badges" style="margin-top:6px;">${proofs}</div>` : ""}
@@ -152,7 +158,7 @@ export function renderAuthorDetailPage(authorData, state) {
   const tabCounts = {
     dashboard: "",
     profile: "",
-    mutation: cnt.discontinued_alerts > 0 ? `${cnt.discontinued_alerts} ⚠️` : "",
+    mutation: cnt.discontinued_alerts > 0 ? `${cnt.discontinued_alerts} Peringatan` : "",
     metric: (authorData.metrics_v3?.rows || []).length,
     scopus: cnt.scopus || 0,
     google: (authorData.google || []).length,
@@ -165,21 +171,21 @@ export function renderAuthorDetailPage(authorData, state) {
   const heroHtml = `
     <section class="author-hero">
       <div class="hero-top">
-        <button class="btn btn-sm" id="btn-back-authors">← Kembali ke All Authors</button>
+        <button type="button" class="btn btn-sm" id="btn-back-authors">← Kembali ke Direktori Dosen</button>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${
             isLoggedIn
               ? `
-                <button class="btn btn-sm btn-gold" id="btn-hero-import">📥 Impor JSON VEGA</button>
-                <button class="btn btn-sm" id="btn-hero-export-xls">📊 Export Excel</button>
-                <button class="btn btn-sm" id="btn-hero-export-astra">🚀 Export JSON ASTRA</button>
+                <button type="button" class="btn btn-sm btn-gold" id="btn-hero-import">${iconSvg("upload", 14)} Impor JSON VEGA</button>
+                <button type="button" class="btn btn-sm" id="btn-hero-export-xls">${iconSvg("download", 14)} Ekspor Excel</button>
+                <button type="button" class="btn btn-sm" id="btn-hero-export-astra">${iconSvg("external", 14)} Ekspor JSON ASTRA</button>
                 ${
                   state.hasOverlay
-                    ? `<button class="btn btn-sm" id="btn-hero-export-snapshot">💾 Snapshot JSON</button>`
+                    ? `<button type="button" class="btn btn-sm" id="btn-hero-export-snapshot">${iconSvg("save", 14)} Snapshot JSON</button>`
                     : ""
                 }
               `
-              : `<span class="badge badge-gold">🔒 Login Dosen untuk Edit &amp; Export</span>`
+              : `<span class="badge badge-gold">${iconSvg("lock", 13)} Login Dosen untuk Sunting &amp; Ekspor</span>`
           }
         </div>
       </div>
@@ -198,19 +204,19 @@ export function renderAuthorDetailPage(authorData, state) {
           </div>
         </div>
         <div class="hero-kpis">
-          <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_3yr)}</strong><span>SINTA Score 3Yr</span></div>
-          <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_overall)}</strong><span>Score Overall</span></div>
-          <div class="hero-kpi"><strong>#${Number(p.affil_rank_3yr || 0)}</strong><span>Affil Rank 3Yr</span></div>
+          <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_3yr)}</strong><span>Skor SINTA 3Th</span></div>
+          <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_overall)}</strong><span>Skor Total</span></div>
+          <div class="hero-kpi"><strong>#${Number(p.affil_rank_3yr || 0)}</strong><span>Peringkat 3Th</span></div>
         </div>
       </div>
     </section>
   `;
 
   const tabsHtml = `
-    <nav class="tabs-bar" aria-label="Tab Profil Author">
+    <nav class="tabs-bar" aria-label="Tab Profil Peneliti">
       ${AUTHOR_TABS.map(
         (t) => `
-          <button class="tab-btn ${activeTab === t.id ? "active" : ""}" data-author-tab="${escapeHtml(t.id)}">
+          <button type="button" class="tab-btn ${activeTab === t.id ? "active" : ""}" data-author-tab="${escapeHtml(t.id)}" aria-pressed="${activeTab === t.id ? "true" : "false"}">
             <span>${escapeHtml(t.label)}</span>
             ${tabCounts[t.id] !== "" ? `<span class="tab-cnt">${escapeHtml(tabCounts[t.id])}</span>` : ""}
           </button>
@@ -235,23 +241,23 @@ export function renderAuthorDetailPage(authorData, state) {
     bodyHtml = `
       <div class="dash-two-col">
         <div class="card">
-          <div class="card-title">🏅 SINTA Rank & Audit LYRA</div>
-          <div class="index-stat-row"><span>Affiliation Rank (3Yr)</span><strong>#${Number(p.affil_rank_3yr || 0)} / 84</strong></div>
-          <div class="index-stat-row"><span>SINTA Score 3Yr</span><strong>${formatNum(sc.sinta_score_3yr)}</strong></div>
-          <div class="index-stat-row"><span>SINTA Score Overall</span><strong>${formatNum(sc.sinta_score_overall)}</strong></div>
-          <div class="index-stat-row"><span>Affil Score (Overall / 3Yr)</span><strong>${formatNum(sc.affil_score)} / ${formatNum(sc.affil_score_3yr)}</strong></div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Peringkat SINTA &amp; Audit LYRA</span></div>
+          <div class="index-stat-row"><span>Peringkat Afiliasi (3Th)</span><strong>#${Number(p.affil_rank_3yr || 0)} / 84</strong></div>
+          <div class="index-stat-row"><span>Skor SINTA 3Th</span><strong>${formatNum(sc.sinta_score_3yr)}</strong></div>
+          <div class="index-stat-row"><span>Skor SINTA Total</span><strong>${formatNum(sc.sinta_score_overall)}</strong></div>
+          <div class="index-stat-row"><span>Skor Afiliasi (Total / 3Th)</span><strong>${formatNum(sc.affil_score)} / ${formatNum(sc.affil_score_3yr)}</strong></div>
           <div class="index-stat-row"><span>Publikasi Terdeduplikasi</span><strong>${Number(cnt.merged_publications || 0)}</strong></div>
           <div class="index-stat-row">
             <span>Audit Scopus Discontinued</span>
-            <strong style="color:${discCnt > 0 ? "#b91c1c" : "#15803d"}">${discCnt > 0 ? `⚠️ ${discCnt} Alert` : "✓ Bersih"}</strong>
+            <strong style="color:${discCnt > 0 ? "#991b1b" : "#166534"}">${discCnt > 0 ? `${discCnt} Peringatan` : "Bersih"}</strong>
           </div>
           <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
             ${
               p.sinta_profile_url && safeHref(p.sinta_profile_url)
-                ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(p.sinta_profile_url))}" target="_blank" rel="noopener noreferrer">🌐 Buka Profil Resmi SINTA</a>`
+                ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(p.sinta_profile_url))}" target="_blank" rel="noopener noreferrer">${iconSvg("globe", 14)} Buka Profil Resmi SINTA</a>`
                 : ""
             }
-            <button class="btn btn-sm btn-primary" data-author-tab="metric">🧮 Lihat Metrics Score V3</button>
+            <button type="button" class="btn btn-sm btn-primary" data-author-tab="metric">${iconSvg("calc", 14)} Lihat Metrik Skor V3</button>
           </div>
         </div>
 
@@ -262,11 +268,11 @@ export function renderAuthorDetailPage(authorData, state) {
               <div class="index-card" style="border-top:3px solid ${idx.color}">
                 <div class="index-card-head">
                   <span>${escapeHtml(idx.title)}</span>
-                  <button class="btn btn-sm" data-author-tab="${idx.tab}">Lihat Daftar →</button>
+                  <button type="button" class="btn btn-sm" data-author-tab="${idx.tab}">Lihat Daftar →</button>
                 </div>
                 <div class="index-stat-row"><span>Total Dokumen</span><strong>${escapeHtml(idx.data.article ?? 0)}</strong></div>
                 <div class="index-stat-row"><span>Sitasi</span><strong>${escapeHtml(idx.data.citation ?? 0)}</strong></div>
-                <div class="index-stat-row"><span>Cited Docs</span><strong>${escapeHtml(idx.data.cited_document ?? 0)}</strong></div>
+                <div class="index-stat-row"><span>Dokumen Tersitasi</span><strong>${escapeHtml(idx.data.cited_document ?? 0)}</strong></div>
                 <div class="index-stat-row"><span>H-Index</span><strong>${escapeHtml(idx.data.h_index ?? 0)}</strong></div>
                 <div class="index-stat-row"><span>i10-Index</span><strong>${escapeHtml(idx.data.i10_index ?? 0)}</strong></div>
                 <div class="index-stat-row"><span>G-Index</span><strong>${escapeHtml(idx.data.g_index ?? 0)}</strong></div>
@@ -279,17 +285,17 @@ export function renderAuthorDetailPage(authorData, state) {
 
       <div class="charts-two-col">
         <div class="card">
-          <div class="card-title">📈 ${escapeHtml(trendInfo.title)}</div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("trend", 16)} ${escapeHtml(trendInfo.title)}</span></div>
           ${renderYearlyTrendChart(trendInfo.map)}
         </div>
         <div class="card">
-          <div class="card-title">📊 Tren Sitasi per Tahun (LP2M DB &amp; OpenAlex)</div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Tren Sitasi per Tahun (LP2M DB &amp; OpenAlex)</span></div>
           ${renderBarChartSvg(authorData.dashboard?.citations_by_year || {}, { width: 420, height: 165, unitLabel: "sitasi" })}
         </div>
       </div>
 
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-title">🍩 Distribusi Kuartil Scopus (SINTA)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Distribusi Kuartil Scopus (SINTA)</span></div>
         ${renderDonutChart(
           [
             { label: "Q1", value: qPie.Q1 || 0, color: "#34d399" },
@@ -304,10 +310,10 @@ export function renderAuthorDetailPage(authorData, state) {
 
       <div class="card">
         <div class="card-title">
-          <span>🔬 Ringkasan Penelitian (${(authorData.researches || []).length}) & Pengabdian Masyarakat (${(authorData.services || []).length}) — LP2M & SINTA</span>
+          <span class="card-title-text">${iconSvg("file", 16)} Ringkasan Penelitian (${(authorData.researches || []).length}) &amp; Pengabdian Masyarakat (${(authorData.services || []).length}) — LP2M &amp; SINTA</span>
           <div style="display:flex;gap:6px;">
-            <button class="btn btn-sm ${state.showProjectsPanel === "researches" ? "btn-primary" : ""}" data-toggle-proj="researches">Penelitian (${(authorData.researches || []).length})</button>
-            <button class="btn btn-sm ${state.showProjectsPanel === "services" ? "btn-primary" : ""}" data-toggle-proj="services">PkM (${(authorData.services || []).length})</button>
+            <button type="button" class="btn btn-sm ${state.showProjectsPanel === "researches" ? "btn-primary" : ""}" data-toggle-proj="researches" aria-pressed="${state.showProjectsPanel === "researches" ? "true" : "false"}">Penelitian (${(authorData.researches || []).length})</button>
+            <button type="button" class="btn btn-sm ${state.showProjectsPanel === "services" ? "btn-primary" : ""}" data-toggle-proj="services" aria-pressed="${state.showProjectsPanel === "services" ? "true" : "false"}">PkM (${(authorData.services || []).length})</button>
           </div>
         </div>
         ${
@@ -316,10 +322,10 @@ export function renderAuthorDetailPage(authorData, state) {
             : state.showProjectsPanel === "services"
               ? renderProjectsBlock(authorData.services, "Pengabdian Masyarakat (PkM)")
               : `<div class="kpi-grid" style="margin-bottom:0;">
-                   <div class="kpi-card"><div class="kpi-lbl">Penelitian Tercatat</div><div class="kpi-val">${(authorData.researches || []).length}</div><div class="kpi-sub">Klik tombol Penelitian untuk daftar & bukti Drive</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">Pengabdian (PkM)</div><div class="kpi-val">${(authorData.services || []).length}</div><div class="kpi-sub">Klik tombol PkM untuk daftar & bukti Drive</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">Buku & Monograf</div><div class="kpi-val">${(authorData.books || []).length}</div><div class="kpi-sub">Tab Book</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">HKI & Rekognisi</div><div class="kpi-val">${(authorData.iprs || []).length} / ${(authorData.recognitions || []).length}</div><div class="kpi-sub">Tab IPR & Mutation</div></div>
+                   <div class="kpi-card"><div class="kpi-lbl">Penelitian Tercatat</div><div class="kpi-val">${(authorData.researches || []).length}</div><div class="kpi-sub">Pilih Penelitian untuk daftar &amp; bukti Drive</div></div>
+                   <div class="kpi-card"><div class="kpi-lbl">Pengabdian (PkM)</div><div class="kpi-val">${(authorData.services || []).length}</div><div class="kpi-sub">Pilih PkM untuk daftar &amp; bukti Drive</div></div>
+                   <div class="kpi-card"><div class="kpi-lbl">Buku &amp; Monograf</div><div class="kpi-val">${(authorData.books || []).length}</div><div class="kpi-sub">Tab Buku</div></div>
+                   <div class="kpi-card"><div class="kpi-lbl">HKI &amp; Rekognisi</div><div class="kpi-val">${(authorData.iprs || []).length} / ${(authorData.recognitions || []).length}</div><div class="kpi-sub">Tab HKI &amp; Mutasi</div></div>
                  </div>`
         }
       </div>
@@ -332,11 +338,11 @@ export function renderAuthorDetailPage(authorData, state) {
     const isPddiktiVerified = /pddikti|disetujui/i.test(statusSrc);
 
     const localBanner = state.hasLocalEdits
-      ? `<div class="alert-box warn" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-           <span>✏️ <b>Perubahan lokal tersimpan di browser ini.</b> ${state.isAdmin ? "Gunakan Panel Admin LP2M untuk mengekspor admin_overrides.json." : "Kirim file pengajuan ke LP2M agar dipermanenkan."}</span>
+      ? `<div class="alert-box warn" role="status" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <span>${iconSvg("edit", 14)} <b>Perubahan lokal tersimpan di browser ini.</b> ${state.isAdmin ? "Gunakan Panel Admin LP2M untuk mengekspor admin_overrides.json." : "Kirim berkas pengajuan ke LP2M agar dipermanenkan."}</span>
            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-             ${!state.isAdmin ? `<button class="btn btn-sm btn-gold" id="btn-download-submission">📤 Unduh Pengajuan Update (.json)</button>` : ""}
-             <button class="btn btn-sm" id="btn-reset-local-edits">↩ Reset Perubahan Lokal</button>
+             ${!state.isAdmin ? `<button type="button" class="btn btn-sm btn-gold" id="btn-download-submission">${iconSvg("upload", 14)} Unduh Pengajuan Pembaruan (.json)</button>` : ""}
+             <button type="button" class="btn btn-sm" id="btn-reset-local-edits">${iconSvg("reset", 14)} Reset Perubahan Lokal</button>
            </div>
          </div>`
       : "";
@@ -346,49 +352,51 @@ export function renderAuthorDetailPage(authorData, state) {
       <div class="charts-two-col">
         <div class="card">
           <div class="card-title">
-            <span>🪪 Identitas Akademik (Publik &amp; Aman Privasi)</span>
+            <span class="card-title-text">${iconSvg("user", 16)} Identitas Akademik (Publik &amp; Aman Privasi)</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${pddiktiHref ? `<a class="btn btn-sm" href="${escapeHtml(pddiktiHref)}" target="_blank" rel="noopener noreferrer">🔗 Cek Langsung di Portal PDDikti</a>` : ""}
-              ${state.canEdit ? `<button class="btn btn-sm btn-primary" id="btn-edit-profile">✏️ Edit Identitas Akademik</button>` : ""}
+              ${pddiktiHref ? `<a class="btn btn-sm" href="${escapeHtml(pddiktiHref)}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 14)} Cek di Portal PDDikti</a>` : ""}
+              ${state.canEdit ? `<button type="button" class="btn btn-sm btn-primary" id="btn-edit-profile">${iconSvg("edit", 14)} Sunting Identitas Akademik</button>` : ""}
             </div>
           </div>
-          <table class="vega-table">
-            <tbody>
-              <tr><th>Nama Lengkap &amp; Gelar</th><td>${escapeHtml(p.display_name || p.name)}</td></tr>
-              <tr><th>Nama di SINTA</th><td>${escapeHtml(p.sinta_name || "-")}</td></tr>
-              <tr><th>Homebase Prodi / Fakultas</th><td>${escapeHtml(p.prodi)} — ${escapeHtml(p.fakultas)}</td></tr>
-              <tr><th>Jabatan Fungsional</th><td>${escapeHtml(p.jabfung)}</td></tr>
-              <tr><th>Pendidikan Terakhir</th><td><b>${escapeHtml(p.pendidikan || "-")}</b></td></tr>
-              <tr>
-                <th>Status Keaktifan (PDDikti)</th>
-                <td>
-                  <span class="badge ${p.active ? "badge-green" : "badge-slate"}">${escapeHtml(p.status_dosen || "Aktif")}</span>
-                  <span class="badge ${isPddiktiVerified ? "badge-teal" : "badge-slate"}">${isPddiktiVerified ? "✓ " : "Sumber: "}${escapeHtml(statusSrc)}</span>
-                </td>
-              </tr>
-              <tr><th>Email Institusi</th><td>${escapeHtml(p.email_institusi || "-")}</td></tr>
-              <tr><th>SINTA ID</th><td>${sintaHref ? `<a href="${escapeHtml(sintaHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.sinta_id)} ↗</a>` : escapeHtml(p.sinta_id || "-")}</td></tr>
-              <tr><th>NIDN</th><td>${escapeHtml(p.nidn || "-")}</td></tr>
-              <tr><th>Scopus Author ID</th><td>${escapeHtml(p.scopus_id || "-")}</td></tr>
-              <tr><th>Google Scholar ID</th><td>${escapeHtml(p.gscholar_id || "-")}</td></tr>
-              <tr><th>Garuda Author ID</th><td>${escapeHtml(p.garuda_id || "-")}</td></tr>
-              <tr><th>WoS Researcher ID</th><td>${escapeHtml(p.wos_id || "-")}</td></tr>
-              <tr><th>ORCID</th><td>${escapeHtml(p.orcid || "-")}</td></tr>
-            </tbody>
-          </table>
-          <div style="margin-top:10px;font-size:11.5px;color:#64748b;">
-            ℹ️ <i>Catatan PDDikti:</i> API publik PDDikti membatasi akses langsung dari browser (HTTP 403). Sinkronisasi otomatis real-time akan dihubungkan melalui server-side <b>Neo Feeder / Laravel LP2M</b>; sementara ini Admin LP2M dapat mengimpor ekspor CSV/XLSX Neo Feeder resmi.
+          <div class="table-wrap">
+            <table class="vega-table">
+              <tbody>
+                <tr><th>Nama Lengkap &amp; Gelar</th><td>${escapeHtml(p.display_name || p.name)}</td></tr>
+                <tr><th>Nama di SINTA</th><td>${escapeHtml(p.sinta_name || "-")}</td></tr>
+                <tr><th>Homebase Prodi / Fakultas</th><td>${escapeHtml(p.prodi)} — ${escapeHtml(p.fakultas)}</td></tr>
+                <tr><th>Jabatan Fungsional</th><td>${escapeHtml(p.jabfung)}</td></tr>
+                <tr><th>Pendidikan Terakhir</th><td><b>${escapeHtml(p.pendidikan || "-")}</b></td></tr>
+                <tr>
+                  <th>Status Keaktifan (PDDikti)</th>
+                  <td>
+                    <span class="badge ${p.active ? "badge-green" : "badge-slate"}">${escapeHtml(p.status_dosen || "Aktif")}</span>
+                    <span class="badge ${isPddiktiVerified ? "badge-teal" : "badge-slate"}">${isPddiktiVerified ? "Terverifikasi: " : "Sumber: "}${escapeHtml(statusSrc)}</span>
+                  </td>
+                </tr>
+                <tr><th>Email Institusi</th><td>${escapeHtml(p.email_institusi || "-")}</td></tr>
+                <tr><th>SINTA ID</th><td>${sintaHref ? `<a href="${escapeHtml(sintaHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.sinta_id)} <span aria-hidden="true">↗</span></a>` : escapeHtml(p.sinta_id || "-")}</td></tr>
+                <tr><th>NIDN</th><td>${escapeHtml(p.nidn || "-")}</td></tr>
+                <tr><th>Scopus Author ID</th><td>${escapeHtml(p.scopus_id || "-")}</td></tr>
+                <tr><th>Google Scholar ID</th><td>${escapeHtml(p.gscholar_id || "-")}</td></tr>
+                <tr><th>Garuda Author ID</th><td>${escapeHtml(p.garuda_id || "-")}</td></tr>
+                <tr><th>WoS Researcher ID</th><td>${escapeHtml(p.wos_id || "-")}</td></tr>
+                <tr><th>ORCID</th><td>${escapeHtml(p.orcid || "-")}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="margin-top:10px;font-size:12px;color:#475569;">
+            ${iconSvg("info", 14)} <i>Catatan PDDikti:</i> API publik PDDikti membatasi akses langsung dari browser (HTTP 403). Sinkronisasi otomatis melalui server-side <b>Neo Feeder / Laravel LP2M</b>; Admin LP2M juga dapat mengimpor ekspor CSV/XLSX Neo Feeder resmi.
           </div>
         </div>
         <div class="card">
-          <div class="card-title">🎓 Riwayat Pendidikan & Bukti Ijazah (LP2M)</div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Riwayat Pendidikan &amp; Bukti Ijazah (LP2M)</span></div>
           ${
             edus.length === 0
-              ? `<div class="empty-mini">Belum ada riwayat pendidikan tercatat di LP2M.</div>`
+              ? `<div class="empty-mini">Belum ada riwayat pendidikan tercatat pada basis data LP2M untuk dosen ini.</div>`
               : `<div class="pub-list">${edus
                   .map((ed) => {
                     const links = (ed.proof_links || [])
-                      .map((l) => (safeHref(l.url) ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${escapeHtml(l.label || "Ijazah Drive")}</a>` : ""))
+                      .map((l) => (safeHref(l.url) ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 13)} ${escapeHtml(l.label || "Ijazah Drive")}</a>` : ""))
                       .join(" ");
                     return `<div class="pub-item">
                       <div class="pub-title">${escapeHtml(ed.degree_level)} — ${escapeHtml(ed.institution || "-")}</div>
@@ -409,26 +417,26 @@ export function renderAuthorDetailPage(authorData, state) {
     bodyHtml = `
       <div class="charts-two-col">
         <div class="card">
-          <div class="card-title">🔄 Riwayat Sinkronisasi & Verifikasi</div>
-          <div class="index-stat-row"><span>Status SINTA Live</span><strong>${mut.sinta_harvested ? `✓ Tersinkron (${escapeHtml(mut.sinta_harvested_at)})` : "Tidak tersedia / Tanpa SINTA ID"}</strong></div>
-          <div class="index-stat-row"><span>Sumber Database LP2M</span><strong>${escapeHtml(mut.lppm_source || "-")}</strong></div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("refresh", 16)} Riwayat Sinkronisasi &amp; Verifikasi</span></div>
+          <div class="index-stat-row"><span>Status SINTA Live</span><strong>${mut.sinta_harvested ? `Tersinkron (${escapeHtml(mut.sinta_harvested_at)})` : "Tidak tersedia / Tanpa SINTA ID"}</strong></div>
+          <div class="index-stat-row"><span>Sumber Basis Data LP2M</span><strong>${escapeHtml(mut.lppm_source || "-")}</strong></div>
           <div class="index-stat-row"><span>Referensi LYRA</span><strong>${escapeHtml(mut.lyra_source || "-")}</strong></div>
           <div class="index-stat-row"><span>Status Dosen / Akreditasi</span><strong>${escapeHtml(p.status_dosen || "-")} / ${escapeHtml(p.akre_2025 || "-")}</strong></div>
           <div class="index-stat-row"><span>Homebase Terverifikasi</span><strong>${escapeHtml(p.prodi)} (${escapeHtml(p.fakultas)})</strong></div>
           ${
             state.hasOverlay
-              ? `<div class="alert-box ok" style="margin-top:12px;">
-                   Overlay Impor VEGA Extension aktif di browser ini (${extImports.length} sesi impor).
-                   <button class="btn btn-sm" id="btn-clear-overlay" style="margin-left:8px;">Reset Overlay Lokal</button>
+              ? `<div class="alert-box ok" role="status" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                   <span>Overlay Impor VEGA Extension aktif di browser ini (${extImports.length} sesi impor).</span>
+                   <button type="button" class="btn btn-sm" id="btn-clear-overlay">${iconSvg("reset", 14)} Reset Overlay Lokal</button>
                  </div>`
               : ""
           }
         </div>
         <div class="card">
-          <div class="card-title">⚠️ Temuan Jurnal Discontinued (${discAlerts.length})</div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("alert", 16)} Temuan Jurnal Discontinued (${discAlerts.length})</span></div>
           ${
             discAlerts.length === 0
-              ? `<div class="alert-box ok">✓ Tidak ada publikasi pada jurnal berstatus Discontinued.</div>`
+              ? `<div class="alert-box ok">${iconSvg("check", 14)} Tidak ada publikasi pada jurnal berstatus Discontinued.</div>`
               : `<div class="pub-list">${discAlerts
                   .map(
                     (d) => `<div class="pub-item disc">
@@ -442,14 +450,20 @@ export function renderAuthorDetailPage(authorData, state) {
       </div>
 
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-title">🏆 Rekognisi Dosen & Bukti LP2M (${recs.length})</div>
+        <div class="card-title">
+          <span class="card-title-text">${iconSvg("award", 16)} Rekognisi Dosen &amp; Bukti LP2M (${recs.length})</span>
+          ${isLoggedIn ? `<button type="button" class="btn btn-sm btn-gold" id="btn-goto-pengajuan-rec">${iconSvg("plus", 14)} Lapor Rekognisi</button>` : ""}
+        </div>
         ${
           recs.length === 0
-            ? `<div class="empty-mini">Belum ada catatan rekognisi di LP2M.</div>`
+            ? `<div class="empty-mini">
+                 <div>Belum ada catatan rekognisi dosen di LP2M.</div>
+                 ${isLoggedIn ? `<button type="button" class="btn btn-sm btn-primary" id="btn-goto-pengajuan-rec-empty">${iconSvg("plus", 14)} Lapor Rekognisi Baru</button>` : ""}
+               </div>`
             : `<div class="pub-list">${recs
                 .map((r) => {
                   const links = (r.proof_links || [])
-                    .map((l) => (safeHref(l.url) ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">🔗 ${escapeHtml(l.label || "Bukti Drive")}</a>` : ""))
+                    .map((l) => (safeHref(l.url) ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 13)} ${escapeHtml(l.label || "Bukti Drive")}</a>` : ""))
                     .join(" ");
                   return `<div class="pub-item">
                     <div class="pub-title">${escapeHtml(r.description || r.hki_title || "-")}</div>
@@ -463,10 +477,13 @@ export function renderAuthorDetailPage(authorData, state) {
 
       ${
         extImports.length > 0
-          ? `<div class="card"><div class="card-title">📥 Riwayat Impor VEGA Extension Lokal</div>
-               <table class="vega-table"><thead><tr><th>Waktu Impor</th><th>Sumber</th><th>Baru Ditambah</th><th>Diperbarui</th><th>Total Payload</th></tr></thead><tbody>
-               ${extImports.map((im) => `<tr><td>${escapeHtml(im.imported_at)}</td><td>${escapeHtml(im.source)}</td><td>${im.added}</td><td>${im.updated}</td><td>${im.total_payload}</td></tr>`).join("")}
-               </tbody></table></div>`
+          ? `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("download", 16)} Riwayat Impor VEGA Extension Lokal</span></div>
+               <div class="table-wrap">
+                 <table class="vega-table"><thead><tr><th>Waktu Impor</th><th>Sumber</th><th>Baru Ditambah</th><th>Diperbarui</th><th>Total Payload</th></tr></thead><tbody>
+                 ${extImports.map((im) => `<tr><td>${escapeHtml(im.imported_at)}</td><td>${escapeHtml(im.source)}</td><td>${im.added}</td><td>${im.updated}</td><td>${im.total_payload}</td></tr>`).join("")}
+                 </tbody></table>
+               </div>
+             </div>`
           : ""
       }
     `;
@@ -479,19 +496,19 @@ export function renderAuthorDetailPage(authorData, state) {
     bodyHtml = `
       <div class="card">
         <div class="card-title">
-          <span>📊 SINTA Metrics Score V3 Breakdown
+          <span class="card-title-text">${iconSvg("chart", 16)} Rincian Skor Metrik SINTA V3
             ${
               mv3.source === "sinta_official"
-                ? `<span class="badge badge-green">✓ Resmi SINTA</span>`
-                : `<span class="badge badge-gold">⚙ Estimasi Terhitung</span>`
+                ? `<span class="badge badge-green">Resmi SINTA</span>`
+                : `<span class="badge badge-gold">Estimasi Terhitung</span>`
             }
           </span>
           <div style="display:flex;gap:8px;align-items:center;">
             ${
               isLoggedIn
-                ? `<button class="btn btn-sm ${simActive ? "btn-gold" : "btn-primary"}" id="btn-toggle-sim">${simActive ? "✕ Tutup Simulator" : "🧮 Simulator What-If Skor SINTA"}</button>
-                   ${simActive ? `<button class="btn btn-sm" id="btn-reset-sim">↺ Reset</button>` : ""}`
-                : `<span class="badge badge-slate">🔒 Login untuk Simulator What-If</span>`
+                ? `<button type="button" class="btn btn-sm ${simActive ? "btn-gold" : "btn-primary"}" id="btn-toggle-sim">${simActive ? `${iconSvg("x", 14)} Tutup Simulator` : `${iconSvg("calc", 14)} Simulator What-If Skor SINTA`}</button>
+                   ${simActive ? `<button type="button" class="btn btn-sm" id="btn-reset-sim">${iconSvg("reset", 14)} Reset</button>` : ""}`
+                : `<span class="badge badge-slate">${iconSvg("lock", 13)} Login untuk Simulator What-If</span>`
             }
           </div>
         </div>
@@ -500,16 +517,16 @@ export function renderAuthorDetailPage(authorData, state) {
           simActive
             ? `<div class="sim-banner">
                  <div>
-                   <strong>🧮 Mode Simulator What-If Aktif</strong> — Masukkan tambahan dokumen (+N) pada kolom Simulasi tanpa mengubah data asli.
+                   <strong>Mode Simulator What-If Aktif</strong> — Masukkan tambahan dokumen (+N) pada kolom Simulasi tanpa mengubah data asli.
                  </div>
-                 <div style="display:flex;gap:14px;font-size:13px;">
-                   <span>Score Overall: <b>${formatNum(sim.baseOverall, 2)}</b> → <b style="color:#15803d;">${formatNum(sim.projectedOverall, 2)}</b> (+${formatNum(sim.addedScore, 2)})</span>
-                   <span>Score 3Yr: <b>${formatNum(sim.base3Yr, 2)}</b> → <b style="color:#15803d;">${formatNum(sim.projected3Yr, 2)}</b></span>
+                 <div style="display:flex;gap:14px;font-size:13px;flex-wrap:wrap;">
+                   <span>Skor Total: <b>${formatNum(sim.baseOverall, 2)}</b> → <b style="color:#166534;">${formatNum(sim.projectedOverall, 2)}</b> (+${formatNum(sim.addedScore, 2)})</span>
+                   <span>Skor 3Th: <b>${formatNum(sim.base3Yr, 2)}</b> → <b style="color:#166534;">${formatNum(sim.projected3Yr, 2)}</b></span>
                  </div>
                </div>`
             : `<div style="margin-bottom:10px;font-size:13px;color:#475569;">
-                 Total Score Overall: <b>${formatNum(tot.overall_sinta ?? sc.sinta_score_overall, 2)}</b> •
-                 Total Score 3Yr: <b>${formatNum(tot.sinta_3yr ?? sc.sinta_score_3yr, 2)}</b>
+                 Total Skor Keseluruhan: <b>${formatNum(tot.overall_sinta ?? sc.sinta_score_overall, 2)}</b> •
+                 Total Skor 3 Tahun: <b>${formatNum(tot.sinta_3yr ?? sc.sinta_score_3yr, 2)}</b>
                </div>`
         }
 
@@ -517,13 +534,13 @@ export function renderAuthorDetailPage(authorData, state) {
           <table class="vega-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Weight</th>
-                <th class="col-overall">Value Overall</th>
-                <th class="col-overall">Total Overall</th>
-                <th class="col-3yr">Value 3Yr</th>
-                <th class="col-3yr">Total 3Yr</th>
+                <th>Kode</th>
+                <th>Indikator</th>
+                <th>Bobot</th>
+                <th class="col-overall">Nilai Total</th>
+                <th class="col-overall">Skor Total</th>
+                <th class="col-3yr">Nilai 3Th</th>
+                <th class="col-3yr">Skor 3Th</th>
                 ${simActive ? `<th>+Simulasi</th><th>Proyeksi Total</th>` : ""}
               </tr>
             </thead>
@@ -541,8 +558,8 @@ export function renderAuthorDetailPage(authorData, state) {
                     <td class="col-3yr"><b>${formatNum(r.sinta_3yr_total, 2)}</b></td>
                     ${
                       simActive
-                        ? `<td><input type="number" min="0" step="1" class="sim-input" data-sim-code="${escapeHtml(r.code)}" value="${Number(r.sim_delta || 0)}" /></td>
-                           <td style="color:${r.sim_added_score > 0 ? "#15803d" : "inherit"};font-weight:700;">${formatNum(r.sim_overall_total, 2)}</td>`
+                        ? `<td><input type="number" min="0" step="1" class="sim-input" data-sim-code="${escapeHtml(r.code)}" aria-label="Tambahan simulasi untuk ${escapeHtml(r.name)}" value="${Number(r.sim_delta || 0)}" /></td>
+                           <td style="color:${r.sim_added_score > 0 ? "#166534" : "inherit"};font-weight:700;">${formatNum(r.sim_overall_total, 2)}</td>`
                         : ""
                     }
                   </tr>
@@ -556,52 +573,55 @@ export function renderAuthorDetailPage(authorData, state) {
     `;
   } else if (activeTab === "scopus") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title">📑 Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("file", 16)} Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</span></div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "google") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title">🎓 Google Scholar & Publikasi Terpadu (${(authorData.google || []).length})</div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Google Scholar &amp; Publikasi Terpadu (${(authorData.google || []).length})</span></div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "wos") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title">🌐 Dokumen Web of Science (${(authorData.wos || []).length})</div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("globe", 16)} Dokumen Web of Science (${(authorData.wos || []).length})</span></div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "garuda") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title">🦅 Artikel Garuda (${(authorData.garuda || []).length})</div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Artikel Garuda (${(authorData.garuda || []).length})</span></div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
   } else if (activeTab === "book") {
     const books = authorData.books || [];
     const localBanner = state.hasLocalEdits && !state.isAdmin
-      ? `<div class="alert-box warn" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-           <span>✏️ Perubahan buku tersimpan di browser ini. Unduh pengajuan untuk dikirim ke Admin LP2M.</span>
-           <div style="display:flex;gap:6px;"><button class="btn btn-sm btn-gold" id="btn-download-submission">📤 Unduh Pengajuan Update (.json)</button><button class="btn btn-sm" id="btn-reset-local-edits">↩ Reset</button></div>
+      ? `<div class="alert-box warn" role="status" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <span>${iconSvg("edit", 14)} Perubahan buku tersimpan di browser ini. Unduh pengajuan untuk dikirim ke Admin LP2M.</span>
+           <div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm btn-gold" id="btn-download-submission">${iconSvg("upload", 14)} Unduh Pengajuan Pembaruan (.json)</button><button type="button" class="btn btn-sm" id="btn-reset-local-edits">${iconSvg("reset", 14)} Reset</button></div>
          </div>`
       : "";
     bodyHtml = `${localBanner}<div class="card"><div class="card-title">
-      <span>📚 Daftar Buku &amp; Monograf (${books.length})</span>
-      ${state.canEdit ? `<button class="btn btn-sm btn-primary" id="btn-add-book">➕ Tambah Buku</button>` : ""}
+      <span class="card-title-text">${iconSvg("book", 16)} Daftar Buku &amp; Monograf (${books.length})</span>
+      ${state.canEdit ? `<button type="button" class="btn btn-sm btn-primary" id="btn-add-book">${iconSvg("plus", 14)} Tambah Buku</button>` : ""}
     </div>${
       books.length === 0
-        ? `<div class="empty-mini">Belum ada data buku tercatat.</div>`
+        ? `<div class="empty-mini">
+             <div>Belum ada data buku tercatat untuk dosen ini.</div>
+             ${state.canEdit ? `<button type="button" class="btn btn-sm btn-primary" data-action-add-book="1">${iconSvg("plus", 14)} Tambah Buku Pertama</button>` : ""}
+           </div>`
         : `<div class="pub-list">${books
             .map((b, idx) => {
               const bid = String(b.id || `books_${idx + 1}`);
               const link = safeHref(b.url);
               return `<div class="pub-item">
-                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
                   <div class="pub-title">${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.title)}</a>` : escapeHtml(b.title)}</div>
                   ${
                     state.canEdit
                       ? `<div style="display:flex;gap:5px;flex-shrink:0;">
-                           <button class="btn btn-sm" data-edit-book="${escapeHtml(bid)}">✏️ Edit</button>
-                           <button class="btn btn-sm btn-danger" data-del-book="${escapeHtml(bid)}">🗑️ Hapus</button>
+                           <button type="button" class="btn btn-sm" data-edit-book="${escapeHtml(bid)}">${iconSvg("edit", 14)} Sunting</button>
+                           <button type="button" class="btn btn-sm btn-danger" data-del-book="${escapeHtml(bid)}" data-del-title="${escapeHtml(b.title)}">${iconSvg("trash", 14)} Hapus</button>
                          </div>`
                       : ""
                   }
                 </div>
                 <div class="pub-meta">
-                  ${b.category ? `<span>🏷️ ${escapeHtml(b.category)}</span>` : ""}
-                  ${b.publisher ? `<span>🏢 ${escapeHtml(b.publisher)}</span>` : ""}
-                  ${b.year ? `<span>📅 ${escapeHtml(b.year)}</span>` : ""}
+                  ${b.category ? `<span>Kategori: ${escapeHtml(b.category)}</span>` : ""}
+                  ${b.publisher ? `<span>${iconSvg("building", 13)} ${escapeHtml(b.publisher)}</span>` : ""}
+                  ${b.year ? `<span>${iconSvg("calendar", 13)} ${escapeHtml(b.year)}</span>` : ""}
                   ${b.isbn ? `<span>ISBN: ${escapeHtml(b.isbn)}</span>` : ""}
-                  ${b.authors ? `<span>✍️ ${escapeHtml(b.authors)}</span>` : ""}
+                  ${b.authors ? `<span>Penulis: ${escapeHtml(b.authors)}</span>` : ""}
                 </div>
               </div>`;
             })
@@ -610,29 +630,32 @@ export function renderAuthorDetailPage(authorData, state) {
   } else if (activeTab === "ipr") {
     const iprs = authorData.iprs || [];
     const localBanner = state.hasLocalEdits && !state.isAdmin
-      ? `<div class="alert-box warn" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-           <span>✏️ Perubahan HKI / data tersimpan di browser ini. Unduh pengajuan untuk dikirim ke Admin LP2M.</span>
-           <div style="display:flex;gap:6px;"><button class="btn btn-sm btn-gold" id="btn-download-submission">📤 Unduh Pengajuan Update (.json)</button><button class="btn btn-sm" id="btn-reset-local-edits">↩ Reset</button></div>
+      ? `<div class="alert-box warn" role="status" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+           <span>${iconSvg("edit", 14)} Perubahan HKI / data tersimpan di browser ini. Unduh pengajuan untuk dikirim ke Admin LP2M.</span>
+           <div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm btn-gold" id="btn-download-submission">${iconSvg("upload", 14)} Unduh Pengajuan Pembaruan (.json)</button><button type="button" class="btn btn-sm" id="btn-reset-local-edits">${iconSvg("reset", 14)} Reset</button></div>
          </div>`
       : "";
     bodyHtml = `${localBanner}<div class="card"><div class="card-title">
-      <span>🛡️ Daftar HKI / Paten / Hak Cipta (${iprs.length})</span>
-      ${state.canEdit ? `<button class="btn btn-sm btn-primary" id="btn-add-ipr">➕ Tambah HKI</button>` : ""}
+      <span class="card-title-text">${iconSvg("shield", 16)} Daftar HKI / Paten / Hak Cipta (${iprs.length})</span>
+      ${state.canEdit ? `<button type="button" class="btn btn-sm btn-primary" id="btn-add-ipr">${iconSvg("plus", 14)} Tambah HKI</button>` : ""}
     </div>${
       iprs.length === 0
-        ? `<div class="empty-mini">Belum ada data HKI tercatat.</div>`
+        ? `<div class="empty-mini">
+             <div>Belum ada data HKI tercatat untuk dosen ini.</div>
+             ${state.canEdit ? `<button type="button" class="btn btn-sm btn-primary" data-action-add-ipr="1">${iconSvg("plus", 14)} Tambah HKI Pertama</button>` : ""}
+           </div>`
         : `<div class="pub-list">${iprs
             .map((ip, idx) => {
               const ipid = String(ip.id || `iprs_${idx + 1}`);
               const link = safeHref(ip.url);
               return `<div class="pub-item">
-                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
                   <div class="pub-title">${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ip.title)}</a>` : escapeHtml(ip.title)}</div>
                   ${
                     state.canEdit
                       ? `<div style="display:flex;gap:5px;flex-shrink:0;">
-                           <button class="btn btn-sm" data-edit-ipr="${escapeHtml(ipid)}">✏️ Edit</button>
-                           <button class="btn btn-sm btn-danger" data-del-ipr="${escapeHtml(ipid)}">🗑️ Hapus</button>
+                           <button type="button" class="btn btn-sm" data-edit-ipr="${escapeHtml(ipid)}">${iconSvg("edit", 14)} Sunting</button>
+                           <button type="button" class="btn btn-sm btn-danger" data-del-ipr="${escapeHtml(ipid)}" data-del-title="${escapeHtml(ip.title)}">${iconSvg("trash", 14)} Hapus</button>
                          </div>`
                       : ""
                   }
@@ -640,10 +663,10 @@ export function renderAuthorDetailPage(authorData, state) {
                 <div class="pub-meta">
                   ${ip.ip_type ? `<span class="badge badge-blue">${escapeHtml(ip.ip_type)}</span>` : ""}
                   ${ip.application_number ? `<span>No. Permohonan: <b>${escapeHtml(ip.application_number)}</b></span>` : ""}
-                  ${ip.year ? `<span>📅 ${escapeHtml(ip.year)}</span>` : ""}
+                  ${ip.year ? `<span>${iconSvg("calendar", 13)} ${escapeHtml(ip.year)}</span>` : ""}
                   ${ip.status ? `<span>Status: ${escapeHtml(ip.status)}</span>` : ""}
-                  ${ip.institution ? `<span>🏛️ ${escapeHtml(ip.institution)}</span>` : ""}
-                  ${ip.inventor ? `<span>👤 ${escapeHtml(ip.inventor)}</span>` : ""}
+                  ${ip.institution ? `<span>${iconSvg("building", 13)} ${escapeHtml(ip.institution)}</span>` : ""}
+                  ${ip.inventor ? `<span>${iconSvg("user", 13)} ${escapeHtml(ip.inventor)}</span>` : ""}
                 </div>
               </div>`;
             })

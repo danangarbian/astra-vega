@@ -3,7 +3,7 @@
  * Zero external dependencies. Safe for students & public use without login.
  */
 
-import { escapeHtml, safeHref } from "./utils.js";
+import { escapeHtml, iconSvg, safeHref } from "./utils.js";
 
 const LEADING_TITLE_RE = /^(?:prof\.?|dr\.?|ir\.?|drs\.?|dra\.?|h\.?|hj\.?)\s+/i;
 const DEGREE_SEG_RE = /^(?:[A-Z]\.(?:[A-Za-z]+\.?)+|S\.[A-Za-z.]+|M\.[A-Za-z.]+|Ph\.?D\.?|Dr\.?|A\.?Md\.?|Dipl\.?[A-Za-z.]*|SE|MM|MT|ST|SH|MH|AK|CA|CPA|CTA|CPAI|BKP|Akt|B\.?Sc\.?|M\.?Sc\.?|B\.?A\.?|M\.?A\.?|B\.?Eng\.?|M\.?Eng\.?)$/i;
@@ -278,26 +278,26 @@ export function renderCitationModalContent(pub, authorContext = null) {
   return `
     <div style="margin-bottom:12px;">
       <div style="font-weight:800;font-size:14.5px;color:#0f172a;margin-bottom:4px;">${escapeHtml(pub?.title || "Tanpa Judul")}</div>
-      <div style="font-size:12px;color:#475569;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-        ${pub?.venue ? `<span>📘 ${escapeHtml(pub.venue)}</span>` : ""}
-        ${pub?.year ? `<span>📅 ${escapeHtml(pub.year)}</span>` : ""}
-        ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">🔗 ${isDoi ? `DOI: ${escapeHtml(doi)}` : "Buka Artikel"} ↗</a>` : ""}
+      <div style="font-size:12.5px;color:#475569;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        ${pub?.venue ? `<span>${iconSvg("book", 14)} ${escapeHtml(pub.venue)}</span>` : ""}
+        ${pub?.year ? `<span>${iconSvg("calendar", 14)} ${escapeHtml(pub.year)}</span>` : ""}
+        ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 14)} ${isDoi ? `DOI: ${escapeHtml(doi)}` : "Buka Artikel"} <span aria-hidden="true">↗</span></a>` : ""}
       </div>
     </div>
 
     <div class="cite-blocks">
       <div class="cite-block">
         <div class="cite-block-head">
-          <span class="badge badge-blue">APA 7th Edition</span>
-          <button type="button" class="btn btn-sm btn-primary" data-copy-cite="apa7">📋 Salin</button>
+          <span class="badge badge-blue">APA Edisi ke-7</span>
+          <button type="button" class="btn btn-sm btn-primary" data-copy-cite="apa7">${iconSvg("clipboard", 14)} Salin</button>
         </div>
         <pre class="cite-pre" id="cite-text-apa7">${escapeHtml(apa7)}</pre>
       </div>
 
       <div class="cite-block">
         <div class="cite-block-head">
-          <span class="badge badge-teal">IEEE Style</span>
-          <button type="button" class="btn btn-sm btn-primary" data-copy-cite="ieee">📋 Salin</button>
+          <span class="badge badge-teal">Gaya IEEE</span>
+          <button type="button" class="btn btn-sm btn-primary" data-copy-cite="ieee">${iconSvg("clipboard", 14)} Salin</button>
         </div>
         <pre class="cite-pre" id="cite-text-ieee">${escapeHtml(ieee)}</pre>
       </div>
@@ -306,13 +306,13 @@ export function renderCitationModalContent(pub, authorContext = null) {
         <div class="cite-block-head">
           <span class="badge badge-gold">BibTeX</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm btn-primary" data-copy-cite="bibtex">📋 Salin</button>
-            <button type="button" class="btn btn-sm btn-gold" id="btn-download-bib" data-bib-key="${escapeHtml(bibKey)}">⬇️ Unduh .bib</button>
+            <button type="button" class="btn btn-sm btn-primary" data-copy-cite="bibtex">${iconSvg("clipboard", 14)} Salin</button>
+            <button type="button" class="btn btn-sm btn-gold" id="btn-download-bib" data-bib-key="${escapeHtml(bibKey)}">${iconSvg("download", 14)} Unduh .bib</button>
           </div>
         </div>
         <pre class="cite-pre cite-pre-code" id="cite-text-bibtex">${escapeHtml(bibtex)}</pre>
       </div>
     </div>
-    <div id="cite-copy-toast" class="alert-box ok hidden" style="margin-top:10px;margin-bottom:0;">✓ Tersalin ke clipboard!</div>
+    <div id="cite-copy-toast" class="alert-box ok hidden" role="status" aria-live="polite" style="margin-top:10px;margin-bottom:0;">${iconSvg("check", 14)} Tersalin ke papan klip!</div>
   `;
 }

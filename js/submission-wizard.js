@@ -4,7 +4,7 @@
  */
 
 import { escapeXml, safeExportUrl, sanitizeExcelCell } from "./exporter.js";
-import { escapeHtml, safeHref } from "./utils.js";
+import { escapeHtml, iconSvg, safeHref } from "./utils.js";
 
 export const SUBMISSIONS_STORAGE_KEY = "vega_submissions_v1";
 export const ADMIN_REIMBURSE_QUEUE_KEY = "vega_admin_reimburse_queue_v1";
@@ -125,7 +125,7 @@ function normalizeAdminReview(rawReview, isReimburse) {
 function formatRupiah(amount) {
   const num = Number(amount || 0);
   const safe = Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
-  return `Rp ${safe.toLocaleString("id-ID")}`;
+  return `Rp${safe.toLocaleString("id-ID")}`;
 }
 
 function formatAdminStatusLabel(status) {
@@ -200,7 +200,7 @@ export function createEmptySubmission(track = "publication_or_ipr", authorProfil
           tanggal_terbit: "",
           tanggal_surat_tugas: "",
           tanggal_surat_tugas_is_default_h_minus_3m: true,
-          pernyataan_konfirmasi: "Siap",
+          pernyataan_konfirmasi: "",
         },
   };
 
@@ -354,76 +354,84 @@ export function normalizeSubmission(raw = {}, todayRef = new Date()) {
 export function validateSubmission(rawSub) {
   const sub = normalizeSubmission(rawSub);
   const errors = [];
+  const fieldErrors = {};
+  const addErr = (fieldId, msg) => {
+    errors.push(msg);
+    if (fieldId && !fieldErrors[fieldId]) fieldErrors[fieldId] = msg;
+  };
 
   if (sub.track === "recognition_report") {
-    if (!sub.judul_publikasi) errors.push("Nama Kegiatan / Judul Rekognisi wajib diisi.");
-    if (!sub.detail.rekognisi_kategori) errors.push("Kategori Rekognisi wajib dipilih.");
-    if (!sub.detail.rekognisi_tingkat) errors.push("Tingkat Rekognisi wajib dipilih.");
-    if (!sub.detail.rekognisi_instansi) errors.push("Instansi / Lembaga Pemberi Rekognisi wajib diisi.");
-    if (!sub.detail.rekognisi_tahun_mulai) errors.push("Tahun Mulai Rekognisi wajib diisi.");
+    if (!sub.judul_publikasi) addErr("wiz-judul", "Nama Kegiatan / Judul Rekognisi wajib diisi.");
+    if (!sub.detail.rekognisi_kategori) addErr("wiz-rek-kat", "Kategori Rekognisi wajib dipilih.");
+    if (!sub.detail.rekognisi_tingkat) addErr("wiz-rek-tingkat", "Tingkat Rekognisi wajib dipilih.");
+    if (!sub.detail.rekognisi_instansi) addErr("wiz-rek-instansi", "Instansi / Lembaga Pemberi Rekognisi wajib diisi.");
+    if (!sub.detail.rekognisi_tahun_mulai) addErr("wiz-rek-mulai", "Tahun Mulai Rekognisi wajib diisi.");
     if (!FAKULTAS_OPTIONS.includes(sub.fakultas_penulis_1)) {
-      errors.push("Fakultas Penulis/Dosen wajib dipilih (FTD / FEB / Pascasarjana).");
+      addErr("wiz-fakultas", "Fakultas Penulis/Dosen wajib dipilih (FTD / FEB / Pascasarjana).");
     }
     if (sub.kesesuaian_bidang !== "Semua Sesuai" && !sub.penjelasan_ketidaksesuaian) {
-      errors.push("Penjelasan ketidaksesuaian bidang ilmu wajib diisi.");
+      addErr("wiz-ketidaksesuaian", "Penjelasan ketidaksesuaian bidang ilmu wajib diisi.");
     }
-    return { ok: errors.length === 0, errors, normalized: sub };
+    return { ok: errors.length === 0, errors, fieldErrors, normalized: sub };
   }
 
   if (![SIFAT_REIMBURSE, SIFAT_PELAPORAN].includes(sub.sifat_pendataan)) {
-    errors.push("Sifat Pendataan wajib dipilih.");
+    addErr("wiz-sifat-group", "Sifat Pendataan wajib dipilih.");
   }
   if (!sub.judul_publikasi) {
-    errors.push("Judul Publikasi / Karya wajib diisi.");
+    addErr("wiz-judul", "Judul Publikasi / Karya wajib diisi.");
   }
   if (!KATEGORI_OPTIONS.includes(sub.kategori_publikasi)) {
-    errors.push("Kategori Publikasi wajib dipilih.");
+    addErr("wiz-kategori", "Kategori Publikasi wajib dipilih.");
   }
   const validAuthors = sub.authors.filter((a) => a.name && a.affiliation);
   if (validAuthors.length === 0) {
-    errors.push("Minimal 1 penulis beserta nama dan afiliasinya wajib diisi.");
-  }
-  if (sub.authors.some((a) => (a.name && !a.affiliation) || (!a.name && a.affiliation))) {
-    errors.push("Setiap baris penulis harus memiliki Nama dan Afiliasi yang lengkap.");
+    addErr("wiz-author-name-0", "Minimal 1 penulis beserta nama dan afiliasinya wajib diisi.");
+  } else {
+    const partialIdx = sub.authors.findIndex((a) => (a.name && !a.affiliation) || (!a.name && a.affiliation));
+    if (partialIdx >= 0) {
+      const targetId = !sub.authors[partialIdx].name ? `wiz-author-name-${partialIdx}` : `wiz-author-affil-${partialIdx}`;
+      addErr(targetId, "Setiap baris penulis harus memiliki Nama dan Afiliasi yang lengkap.");
+    }
   }
   if (!FAKULTAS_OPTIONS.includes(sub.fakultas_penulis_1)) {
-    errors.push("Fakultas Penulis 1 wajib dipilih (FTD / FEB / Pascasarjana).");
+    addErr("wiz-fakultas", "Fakultas Penulis 1 wajib dipilih (FTD / FEB / Pascasarjana).");
   }
   if (!Number.isInteger(sub.tahun_publikasi) || sub.tahun_publikasi < 1990 || sub.tahun_publikasi > 2100) {
-    errors.push("Tahun Publikasi harus berupa tahun valid (1990–2100).");
+    addErr("wiz-tahun", "Tahun Publikasi harus berupa tahun valid (1990–2100).");
   }
   if (!PUBLICATION_TYPES.includes(sub.jenis_publikasi)) {
-    errors.push("Jenis Publikasi wajib dipilih (Jurnal / Seminar/Prosiding / Buku / HKI / Paten).");
+    addErr("wiz-jenis", "Jenis Publikasi wajib dipilih (Jurnal / Seminar/Prosiding / Buku / HKI / Paten).");
   }
   if (!KESESUAIAN_OPTIONS.includes(sub.kesesuaian_bidang)) {
-    errors.push("Kesesuaian Bidang Ilmu wajib dipilih.");
+    addErr("wiz-kesesuaian", "Kesesuaian Bidang Ilmu wajib dipilih.");
   } else if (sub.kesesuaian_bidang !== "Semua Sesuai" && !sub.penjelasan_ketidaksesuaian) {
-    errors.push("Penjelasan ketidaksesuaian bidang ilmu wajib diisi jika tidak Semua Sesuai.");
+    addErr("wiz-ketidaksesuaian", "Penjelasan ketidaksesuaian bidang ilmu wajib diisi jika tidak Semua Sesuai.");
   }
   if (!sub.detail.judul_penelitian_pengabdian) {
-    errors.push("Judul Penelitian / Pengabdian sumber luaran wajib diisi.");
+    addErr("wiz-judul-penelitian", "Judul Penelitian / Pengabdian sumber luaran wajib diisi.");
   }
 
   if (sub.sifat_pendataan === SIFAT_REIMBURSE) {
     const kr = sub.konfirmasi_reimburse || {};
     if (["Jurnal", "Seminar/Prosiding", "Buku"].includes(sub.jenis_publikasi)) {
       if (kr.open_access !== "Ya" && kr.open_access !== "Tidak") {
-        errors.push("Status Open Access (Ya / Tidak) wajib dipilih untuk pengajuan Reimburse.");
+        addErr("wiz-oa-group", "Status Open Access (Ya / Tidak) wajib dipilih untuk pengajuan Reimburse.");
       }
       if (kr.open_access === "Tidak" && !kr.link_full_text) {
-        errors.push("Tautan Full Text / Preprint wajib diisi jika karya tidak Open Access.");
+        addErr("wiz-fulltext", "Tautan Full Text / Preprint wajib diisi jika karya tidak Open Access.");
       }
     }
-    if (!kr.rekening_bank) errors.push("Nama Bank Rekening Penerima wajib diisi.");
-    if (!kr.rekening_nomor) errors.push("Nomor Rekening Penerima wajib diisi.");
-    if (!kr.rekening_nama) errors.push("Nama Pemilik Rekening wajib diisi.");
-    if (!kr.rekening_kantor_cabang) errors.push("Kantor Cabang Bank Rekening wajib diisi (sesuai arahan Bagian Keuangan).");
+    if (!kr.rekening_bank) addErr("wiz-rek-bank", "Nama Bank Rekening Penerima wajib diisi.");
+    if (!kr.rekening_nomor) addErr("wiz-rek-no", "Nomor Rekening Penerima wajib diisi.");
+    if (!kr.rekening_nama) addErr("wiz-rek-nama", "Nama Pemilik Rekening wajib diisi.");
+    if (!kr.rekening_kantor_cabang) addErr("wiz-rek-cabang", "Kantor Cabang Bank Rekening wajib diisi (sesuai arahan Bagian Keuangan).");
     if (kr.pernyataan_konfirmasi !== "Siap") {
-      errors.push("Pernyataan Konfirmasi harus dipilih 'Siap' untuk mengajukan Reimburse.");
+      addErr("wiz-konf-siap", "Pernyataan Konfirmasi harus dipilih 'Siap' untuk mengajukan Reimburse.");
     }
   }
 
-  return { ok: errors.length === 0, errors, normalized: sub };
+  return { ok: errors.length === 0, errors, fieldErrors, normalized: sub };
 }
 
 function readRawStore() {
@@ -768,7 +776,7 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
   const rev = sub.admin_review || normalizeAdminReview(null, isReimburse);
 
   const discAlertHtml = detail.lyra_check?.scopus_discontinued
-    ? `<div class="warn-box">⚠️ <b>PERINGATAN AUDIT LYRA:</b> Jurnal terdeteksi berstatus <b>SCOPUS DISCONTINUED</b> (${escapeHtml(detail.lyra_check.status || "Discontinued")}). Mohon verifikasi kelayakan insentif/reimburse oleh LP2M.</div>`
+    ? `<div class="warn-box"><b>PERINGATAN AUDIT LYRA:</b> Jurnal terdeteksi berstatus <b>SCOPUS DISCONTINUED</b> (${escapeHtml(detail.lyra_check.status || "Discontinued")}). Mohon verifikasi kelayakan insentif/reimburse oleh LP2M.</div>`
     : "";
 
   let decisionStampHtml = "";
@@ -853,7 +861,7 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
         <tr><th>Pernyataan Konfirmasi</th><td><b>${escapeHtml(kr.pernyataan_konfirmasi || "-")}</b> — Menyiapkan dokumen pendukung &amp; pertanggungjawaban sesuai ketentuan LP2M &amp; Keuangan ITB Asia Malang.</td></tr>
       </table>
     `
-    : `<div class="info-box">ℹ️ <b>Status:</b> ${escapeHtml(sub.sifat_pendataan)} — Formulir ini bukan pengajuan pencairan dana/reimburse.</div>`;
+    : `<div class="info-box"><b>Status:</b> ${escapeHtml(sub.sifat_pendataan)} — Formulir ini bukan pengajuan pencairan dana/reimburse.</div>`;
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -897,7 +905,7 @@ export function buildPrintableSubmissionHtml(rawSub, authorProfile = null) {
 </head>
 <body>
   <div class="toolbar">
-    <button class="btn-print" onclick="window.print()">🖨️ Cetak / Simpan PDF (A4)</button>
+    <button class="btn-print" onclick="window.print()">Cetak / Simpan PDF (A4)</button>
   </div>
   <div class="header">
     <div>
@@ -1058,12 +1066,12 @@ export function buildSubmissionsExcelXml(submissionsList = []) {
 export function renderPengajuanGateCard() {
   return `
     <div class="card" id="pengajuan-gate-card">
-      <div class="card-title">🔒 Pengajuan Reimburse &amp; Pelaporan Karya (#/pengajuan)</div>
+      <div class="card-title"><span class="card-title-text">${iconSvg("lock", 16)} Pengajuan Reimburse &amp; Pelaporan Karya (#/pengajuan)</span></div>
       <div class="alert-box info" style="margin-top:0;">
         Halaman Wizard <b>Reimburse &amp; Lapor Karya</b> khusus untuk <b>Dosen &amp; Admin LP2M ITB Asia Malang</b>.
-        Silakan masuk menggunakan <b>NIDN / NUPTK</b> untuk mengisi formulir pengajuan reimburse, mengunduh template laporan penelitian (.docx), atau melaporkan kegiatan rekognisi.
+        Silakan masuk menggunakan <b>NIDN / NUPTK</b> untuk mengisi formulir pengajuan reimburse, mengunduh templat laporan penelitian (.docx), atau melaporkan kegiatan rekognisi.
       </div>
-      <button class="btn btn-primary" type="button" id="btn-open-login-from-pengajuan">🔐 Login Dosen / Admin</button>
+      <button class="btn btn-primary" type="button" id="btn-open-login-from-pengajuan">${iconSvg("lock", 14)} Login Dosen / Admin</button>
     </div>
   `;
 }
@@ -1076,6 +1084,7 @@ export function renderPengajuanPage({
   savedList = [],
   feedback = null,
   lyraStatusMsg = null,
+  fieldErrors = {},
 } = {}) {
   if (!isAuthenticated) {
     return renderPengajuanGateCard();
@@ -1088,16 +1097,19 @@ export function renderPengajuanPage({
   const lamp = sub.lampiran;
   const kr = sub.konfirmasi_reimburse || {};
   const previewH3 = computeDefaultSuratTugasDate(kr.tanggal_terbit || "");
+  const fe = fieldErrors && typeof fieldErrors === "object" ? fieldErrors : {};
+  const invAttr = (id) => (fe[id] ? `aria-invalid="true" aria-describedby="err-${id}"` : "");
+  const errHtml = (id) => (fe[id] ? `<div class="field-error" id="err-${id}" role="alert">${escapeHtml(fe[id])}</div>` : "");
 
   const tabsHtml = `
     <div class="wizard-track-tabs" role="tablist" aria-label="Pilih Jalur Pelaporan">
-      <button type="button" class="wizard-track-tab ${!isRec ? "active" : ""}" data-wiz-track="publication_or_ipr">
-        💰 Pengajuan Reimburse &amp; Pendataan Karya
-        <small>Jurnal • Seminar/Prosiding • Buku • HKI • Paten</small>
+      <button type="button" role="tab" aria-selected="${!isRec ? "true" : "false"}" class="wizard-track-tab ${!isRec ? "active" : ""}" data-wiz-track="publication_or_ipr">
+        <span>${iconSvg("wallet", 15)} Pengajuan Reimburse &amp; Pendataan Karya</span>
+        <small>Jurnal · Seminar/Prosiding · Buku · HKI · Paten</small>
       </button>
-      <button type="button" class="wizard-track-tab ${isRec ? "active" : ""}" data-wiz-track="recognition_report">
-        🏅 Pelaporan Pengakuan / Rekognisi (Non-Reimburse)
-        <small>Keynote • Reviewer • Visiting • Penghargaan (Pelaporan Saja)</small>
+      <button type="button" role="tab" aria-selected="${isRec ? "true" : "false"}" class="wizard-track-tab ${isRec ? "active" : ""}" data-wiz-track="recognition_report">
+        <span>${iconSvg("award", 15)} Pelaporan Pengakuan / Rekognisi (Non-Reimburse)</span>
+        <small>Keynote · Reviewer · Visiting · Penghargaan (Pelaporan Saja)</small>
       </button>
     </div>
   `;
@@ -1106,40 +1118,46 @@ export function renderPengajuanPage({
   if (isRec) {
     formBodyHtml = `
       <div class="alert-box info" style="margin-top:0;">
-        🏅 <b>Pelaporan Saja (Bukan Pengajuan Reimburse)</b> — Jalur ini khusus untuk pendataan pengakuan/rekognisi dosen pada SINTA &amp; ASTRA LP2M. Kolom rekening bank, bukti transfer APC, dan surat tugas dinonaktifkan otomatis.
+        <b>Pelaporan Saja (Bukan Pengajuan Reimburse)</b> — Jalur ini khusus untuk pendataan pengakuan/rekognisi dosen pada SINTA &amp; ASTRA LP2M. Kolom rekening bank, bukti transfer APC, dan surat tugas dinonaktifkan otomatis.
       </div>
       <div class="wizard-section">
         <div class="wizard-section-title">Detail Pengakuan / Rekognisi Dosen</div>
         <div class="form-grid">
           <div class="form-field full">
             <label for="wiz-judul">Nama Kegiatan / Judul Rekognisi *</label>
-            <input id="wiz-judul" class="input" type="text" required placeholder="Contoh: Keynote Speaker International Conference on AI 2026" value="${escapeHtml(sub.judul_publikasi)}" />
+            <input id="wiz-judul" class="input" type="text" required ${invAttr("wiz-judul")} placeholder="Contoh: Keynote Speaker International Conference on AI 2026" value="${escapeHtml(sub.judul_publikasi)}" />
+            ${errHtml("wiz-judul")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-kat">Kategori Rekognisi *</label>
-            <select id="wiz-rek-kat" class="select">
+            <select id="wiz-rek-kat" class="select" ${invAttr("wiz-rek-kat")}>
               ${REKOGNISI_KATEGORI_OPTIONS.map((o) => `<option value="${escapeHtml(o)}" ${d.rekognisi_kategori === o ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-rek-kat")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-tingkat">Tingkat Rekognisi *</label>
-            <select id="wiz-rek-tingkat" class="select">
+            <select id="wiz-rek-tingkat" class="select" ${invAttr("wiz-rek-tingkat")}>
               ${REKOGNISI_TINGKAT_OPTIONS.map((o) => `<option value="${escapeHtml(o)}" ${d.rekognisi_tingkat === o ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-rek-tingkat")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-instansi">Instansi / Lembaga Pemberi *</label>
-            <input id="wiz-rek-instansi" class="input" type="text" required placeholder="Nama universitas / penyelenggara / penerbit jurnal" value="${escapeHtml(d.rekognisi_instansi)}" />
+            <input id="wiz-rek-instansi" class="input" type="text" required ${invAttr("wiz-rek-instansi")} placeholder="Nama universitas / penyelenggara / penerbit jurnal" value="${escapeHtml(d.rekognisi_instansi)}" />
+            ${errHtml("wiz-rek-instansi")}
           </div>
           <div class="form-field">
             <label for="wiz-fakultas">Fakultas *</label>
-            <select id="wiz-fakultas" class="select">
+            <select id="wiz-fakultas" class="select" ${invAttr("wiz-fakultas")}>
               ${FAKULTAS_OPTIONS.map((fk) => `<option value="${escapeHtml(fk)}" ${sub.fakultas_penulis_1 === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-fakultas")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-mulai">Tahun Mulai *</label>
-            <input id="wiz-rek-mulai" class="input" type="number" min="1990" max="2100" required value="${escapeHtml(d.rekognisi_tahun_mulai)}" />
+            <input id="wiz-rek-mulai" class="input" type="number" min="1990" max="2100" required ${invAttr("wiz-rek-mulai")} value="${escapeHtml(d.rekognisi_tahun_mulai)}" />
+            ${errHtml("wiz-rek-mulai")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-selesai">Tahun Selesai (Opsional)</label>
@@ -1159,7 +1177,8 @@ export function renderPengajuanPage({
             sub.kesesuaian_bidang !== "Semua Sesuai"
               ? `<div class="form-field full">
                    <label for="wiz-ketidaksesuaian">Penjelasan Ketidaksesuaian Bidang *</label>
-                   <textarea id="wiz-ketidaksesuaian" class="input" rows="2" placeholder="Jelaskan alasan relevansi kegiatan di luar bidang prodi...">${escapeHtml(sub.penjelasan_ketidaksesuaian)}</textarea>
+                   <textarea id="wiz-ketidaksesuaian" class="input" rows="2" ${invAttr("wiz-ketidaksesuaian")} placeholder="Jelaskan alasan relevansi kegiatan di luar bidang prodi...">${escapeHtml(sub.penjelasan_ketidaksesuaian)}</textarea>
+                   ${errHtml("wiz-ketidaksesuaian")}
                  </div>`
               : ""
           }
@@ -1175,11 +1194,19 @@ export function renderPengajuanPage({
       .map(
         (a, idx) => `
       <div class="wizard-author-row">
-        <input class="input" type="text" data-wiz-author-name="${idx}" placeholder="Nama Penulis ${idx + 1} (Lengkap &amp; Gelar)" value="${escapeHtml(a.name)}" />
-        <input class="input" type="text" data-wiz-author-affil="${idx}" placeholder="Afiliasi / Institusi Penulis ${idx + 1}" value="${escapeHtml(a.affiliation)}" />
+        <div>
+          <label class="sr-only" for="wiz-author-name-${idx}">Nama Penulis ${idx + 1}</label>
+          <input id="wiz-author-name-${idx}" class="input" type="text" data-wiz-author-name="${idx}" ${invAttr(`wiz-author-name-${idx}`)} placeholder="Nama Penulis ${idx + 1} (Lengkap &amp; Gelar)" value="${escapeHtml(a.name)}" />
+          ${errHtml(`wiz-author-name-${idx}`)}
+        </div>
+        <div>
+          <label class="sr-only" for="wiz-author-affil-${idx}">Afiliasi Penulis ${idx + 1}</label>
+          <input id="wiz-author-affil-${idx}" class="input" type="text" data-wiz-author-affil="${idx}" ${invAttr(`wiz-author-affil-${idx}`)} placeholder="Afiliasi / Institusi Penulis ${idx + 1}" value="${escapeHtml(a.affiliation)}" />
+          ${errHtml(`wiz-author-affil-${idx}`)}
+        </div>
         ${
           (sub.authors || []).length > 1
-            ? `<button type="button" class="btn btn-sm btn-danger" data-wiz-del-author="${idx}">✕</button>`
+            ? `<button type="button" class="btn btn-sm btn-danger" data-wiz-del-author="${idx}" aria-label="Hapus penulis ke-${idx + 1}">${iconSvg("x", 14)}</button>`
             : `<span class="badge badge-slate">Penulis 1</span>`
         }
       </div>`
@@ -1188,10 +1215,10 @@ export function renderPengajuanPage({
 
     const lyraBadgeHtml = d.lyra_check?.matched
       ? d.lyra_check.scopus_discontinued
-        ? `<div class="alert-box err" style="margin:8px 0 0 0;">⚠️ <b>PERINGATAN LYRA:</b> Jurnal ini berstatus <b>SCOPUS DISCONTINUED</b> (${escapeHtml(d.lyra_check.status)}). Periksa kebijakan insentif LP2M sebelum mengajukan reimburse!</div>`
-        : `<div class="alert-box ok" style="margin:8px 0 0 0;">✓ <b>Terverifikasi LYRA:</b> Status <b>${escapeHtml(d.lyra_check.status || "Active")}</b>${d.peringkat_jurnal ? ` • Peringkat: <b>${escapeHtml(d.peringkat_jurnal)}</b>` : ""}</div>`
+        ? `<div class="alert-box err" role="alert" style="margin:8px 0 0 0;">${iconSvg("alert", 14)} <b>PERINGATAN LYRA:</b> Jurnal ini berstatus <b>SCOPUS DISCONTINUED</b> (${escapeHtml(d.lyra_check.status)}). Periksa kebijakan insentif LP2M sebelum mengajukan reimburse.</div>`
+        : `<div class="alert-box ok" role="status" style="margin:8px 0 0 0;">${iconSvg("check", 14)} <b>Terverifikasi LYRA:</b> Status <b>${escapeHtml(d.lyra_check.status || "Active")}</b>${d.peringkat_jurnal ? ` · Peringkat: <b>${escapeHtml(d.peringkat_jurnal)}</b>` : ""}</div>`
       : lyraStatusMsg
-        ? `<div class="alert-box ${lyraStatusMsg.ok ? "ok" : "warn"}" style="margin:8px 0 0 0;">${escapeHtml(lyraStatusMsg.message)}</div>`
+        ? `<div class="alert-box ${lyraStatusMsg.ok ? "ok" : "warn"}" role="status" style="margin:8px 0 0 0;">${escapeHtml(lyraStatusMsg.message)}</div>`
         : "";
 
     let detailFieldsHtml = "";
@@ -1249,9 +1276,9 @@ export function renderPengajuanPage({
       detailFieldsHtml = `
         <div class="form-field full">
           <label for="wiz-nama-jurnal">${isJournal ? "Nama Jurnal *" : "Nama Seminar / Prosiding *"}</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="wiz-nama-jurnal" class="input" style="flex:1;min-width:240px;" type="text" placeholder="${isJournal ? "Contoh: International Journal on Informatics Visualization" : "Contoh: Seminar Nasional Teknologi Informasi 2026"}" value="${escapeHtml(d.nama_jurnal)}" />
-            ${isJournal ? `<button type="button" class="btn btn-gold btn-sm" id="btn-wiz-check-lyra">🔍 Cek Mutu LYRA (ISSN/Judul)</button>` : ""}
+          <div class="wiz-jurnal-row">
+            <input id="wiz-nama-jurnal" class="input" type="text" placeholder="${isJournal ? "Contoh: International Journal on Informatics Visualization" : "Contoh: Seminar Nasional Teknologi Informasi 2026"}" value="${escapeHtml(d.nama_jurnal)}" />
+            ${isJournal ? `<button type="button" class="btn btn-gold btn-sm" id="btn-wiz-check-lyra">${iconSvg("search", 14)} Cek Mutu LYRA (ISSN/Judul)</button>` : ""}
           </div>
           ${lyraBadgeHtml}
         </div>
@@ -1268,7 +1295,7 @@ export function renderPengajuanPage({
           <input id="wiz-volume" class="input" type="text" placeholder="Contoh: 10" value="${escapeHtml(d.volume)}" />
         </div>
         <div class="form-field">
-          <label for="wiz-nomor">Nomor / Issue</label>
+          <label for="wiz-nomor">Nomor / Terbitan</label>
           <input id="wiz-nomor" class="input" type="text" placeholder="Contoh: 3" value="${escapeHtml(d.nomor)}" />
         </div>
         <div class="form-field">
@@ -1295,114 +1322,135 @@ export function renderPengajuanPage({
           ${
             needOa
               ? `<div class="form-field">
-                   <label>Apakah Artikel/Buku Bersifat Open Access? *</label>
-                   <div class="wizard-radio-row">
-                     <label><input type="radio" name="wiz-oa" value="Ya" ${kr.open_access !== "Tidak" ? "checked" : ""} /> Ya (Open Access)</label>
-                     <label><input type="radio" name="wiz-oa" value="Tidak" ${kr.open_access === "Tidak" ? "checked" : ""} /> Tidak (Berbayar / Closed)</label>
-                   </div>
+                   <fieldset class="wizard-fieldset" id="wiz-oa-group" ${invAttr("wiz-oa-group")}>
+                     <legend class="wizard-legend">Apakah Artikel/Buku Bersifat Open Access? *</legend>
+                     <div class="wizard-radio-row">
+                       <label><input type="radio" name="wiz-oa" value="Ya" ${kr.open_access === "Ya" ? "checked" : ""} /> Ya (Open Access)</label>
+                       <label><input type="radio" name="wiz-oa" value="Tidak" ${kr.open_access === "Tidak" ? "checked" : ""} /> Tidak (Berbayar / Tertutup)</label>
+                     </div>
+                   </fieldset>
+                   ${errHtml("wiz-oa-group")}
                  </div>
                  <div class="form-field">
-                   <label for="wiz-fulltext">Link Full Text / Preprint ${kr.open_access === "Tidak" ? "*" : "(Opsional)"}</label>
-                   <input id="wiz-fulltext" class="input" type="url" placeholder="https://drive.google.com/... atau repository preprint" value="${escapeHtml(kr.link_full_text || "")}" />
+                   <label for="wiz-fulltext">Tautan Full Text / Preprint ${kr.open_access === "Tidak" ? "*" : "(Opsional)"}</label>
+                   <input id="wiz-fulltext" class="input" type="url" ${invAttr("wiz-fulltext")} placeholder="https://drive.google.com/... atau repositori preprint" value="${escapeHtml(kr.link_full_text || "")}" />
+                   ${errHtml("wiz-fulltext")}
                  </div>`
               : ""
           }
           <div class="form-field">
             <label for="wiz-rek-bank">Nama Bank Penerima *</label>
-            <input id="wiz-rek-bank" class="input" type="text" placeholder="Bank (mis. BCA / Mandiri / BRI / BNI)" value="${escapeHtml(kr.rekening_bank || "")}" />
+            <input id="wiz-rek-bank" class="input" type="text" ${invAttr("wiz-rek-bank")} placeholder="Bank (mis. BCA / Mandiri / BRI / BNI)" value="${escapeHtml(kr.rekening_bank || "")}" />
+            ${errHtml("wiz-rek-bank")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-no">Nomor Rekening Penerima *</label>
-            <input id="wiz-rek-no" class="input" type="text" placeholder="No. Rekening penerima" value="${escapeHtml(kr.rekening_nomor || "")}" />
+            <input id="wiz-rek-no" class="input" type="text" inputmode="numeric" ${invAttr("wiz-rek-no")} placeholder="No. Rekening penerima" value="${escapeHtml(kr.rekening_nomor || "")}" />
+            ${errHtml("wiz-rek-no")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-nama">Nama Pemilik Rekening *</label>
-            <input id="wiz-rek-nama" class="input" type="text" placeholder="Nama Penerima sesuai buku tabungan" value="${escapeHtml(kr.rekening_nama || "")}" />
+            <input id="wiz-rek-nama" class="input" type="text" ${invAttr("wiz-rek-nama")} placeholder="Nama Penerima sesuai buku tabungan" value="${escapeHtml(kr.rekening_nama || "")}" />
+            ${errHtml("wiz-rek-nama")}
           </div>
           <div class="form-field">
             <label for="wiz-rek-cabang">Kantor Cabang Bank * <span class="badge badge-gold">Wajib Keuangan</span></label>
-            <input id="wiz-rek-cabang" class="input" type="text" placeholder="Kantor Cabang (mis. KCP Malang ...)" value="${escapeHtml(kr.rekening_kantor_cabang || "")}" />
+            <input id="wiz-rek-cabang" class="input" type="text" ${invAttr("wiz-rek-cabang")} placeholder="Kantor Cabang (mis. KCP Malang ...)" value="${escapeHtml(kr.rekening_kantor_cabang || "")}" />
+            ${errHtml("wiz-rek-cabang")}
           </div>
           <div class="form-field">
             <label for="wiz-tgl-terbit">Tanggal Terbit Karya</label>
             <input id="wiz-tgl-terbit" class="input" type="date" value="${escapeHtml(kr.tanggal_terbit || "")}" />
           </div>
           <div class="form-field">
-            <label for="wiz-tgl-st">Tanggal Surat Tugas <small style="color:#64748b;">(Kosongkan untuk auto H-3 bulan)</small></label>
+            <label for="wiz-tgl-st">Tanggal Surat Tugas <small style="color:var(--astra-text-muted);">(Kosongkan untuk otomatis H-3 bulan)</small></label>
             <input id="wiz-tgl-st" class="input" type="date" value="${escapeHtml(kr.tanggal_surat_tugas_is_default_h_minus_3m ? "" : kr.tanggal_surat_tugas || "")}" />
-            <div style="font-size:11.5px;color:#0369a1;margin-top:2px;" id="wiz-st-preview">
-              Preview otomatis H-3 bulan: <b>${escapeHtml(previewH3)}</b>
+            <div style="font-size:12px;color:var(--astra-info-text);margin-top:2px;" id="wiz-st-preview">
+              Pratinjau otomatis H-3 bulan: <b>${escapeHtml(previewH3)}</b>
             </div>
           </div>
           <div class="form-field full">
-            <label>Pernyataan Konfirmasi Dosen *</label>
-            <div class="wizard-radio-row">
-              <label><input type="radio" name="wiz-konf" value="Siap" ${kr.pernyataan_konfirmasi !== "Tidak Siap" ? "checked" : ""} /> <b>Siap</b> — Saya menyatakan data benar &amp; siap melengkapi dokumen pertanggungjawaban LP2M/Keuangan.</label>
-              <label><input type="radio" name="wiz-konf" value="Tidak Siap" ${kr.pernyataan_konfirmasi === "Tidak Siap" ? "checked" : ""} /> Tidak Siap</label>
-            </div>
+            <fieldset class="wizard-fieldset">
+              <legend class="wizard-legend">Pernyataan Konfirmasi Dosen *</legend>
+              <div class="wizard-radio-row">
+                <label for="wiz-konf-siap"><input type="radio" id="wiz-konf-siap" name="wiz-konf" value="Siap" ${invAttr("wiz-konf-siap")} ${kr.pernyataan_konfirmasi === "Siap" ? "checked" : ""} /> <b>Siap</b> — Saya menyatakan data benar dan siap melengkapi dokumen pertanggungjawaban LP2M serta Bagian Keuangan.</label>
+                <label for="wiz-konf-tidak"><input type="radio" id="wiz-konf-tidak" name="wiz-konf" value="Tidak Siap" ${kr.pernyataan_konfirmasi === "Tidak Siap" ? "checked" : ""} /> Tidak Siap</label>
+              </div>
+            </fieldset>
+            ${errHtml("wiz-konf-siap")}
           </div>
         </div>
       </div>
       `
-      : `<div class="alert-box info">ℹ️ <b>Mode Hanya Pendataan / Pelaporan:</b> Bagian 3 (Konfirmasi &amp; Reimburse) disembunyikan karena pengajuan ini tidak mengajukan pencairan dana.</div>`;
+      : `<div class="alert-box info"><b>Mode Hanya Pendataan / Pelaporan:</b> Bagian 3 (Konfirmasi &amp; Reimburse) disembunyikan karena pengajuan ini tidak mengajukan pencairan dana.</div>`;
 
     formBodyHtml = `
       <div class="wizard-section">
         <div class="wizard-section-title">Bagian 1 — Identitas Karya, Daftar Penulis &amp; Kesesuaian Bidang</div>
         <div class="form-grid">
           <div class="form-field full">
-            <label>Sifat Pendataan *</label>
-            <div class="wizard-radio-row">
-              <label><input type="radio" name="wiz-sifat" value="${SIFAT_REIMBURSE}" ${isReimburse ? "checked" : ""} /> <b>${SIFAT_REIMBURSE}</b></label>
-              <label><input type="radio" name="wiz-sifat" value="${SIFAT_PELAPORAN}" ${!isReimburse ? "checked" : ""} /> ${SIFAT_PELAPORAN}</label>
-            </div>
+            <fieldset class="wizard-fieldset" id="wiz-sifat-group" ${invAttr("wiz-sifat-group")}>
+              <legend class="wizard-legend">Sifat Pendataan *</legend>
+              <div class="wizard-radio-row">
+                <label><input type="radio" name="wiz-sifat" value="${SIFAT_REIMBURSE}" ${isReimburse ? "checked" : ""} /> <b>${SIFAT_REIMBURSE}</b></label>
+                <label><input type="radio" name="wiz-sifat" value="${SIFAT_PELAPORAN}" ${!isReimburse ? "checked" : ""} /> ${SIFAT_PELAPORAN}</label>
+              </div>
+            </fieldset>
+            ${errHtml("wiz-sifat-group")}
           </div>
           <div class="form-field full">
             <label for="wiz-judul">Judul Publikasi / Karya Ilmiah *</label>
-            <input id="wiz-judul" class="input" type="text" required placeholder="Tulis judul lengkap artikel, buku, atau HKI/Paten" value="${escapeHtml(sub.judul_publikasi)}" />
+            <input id="wiz-judul" class="input" type="text" required ${invAttr("wiz-judul")} placeholder="Tulis judul lengkap artikel, buku, atau HKI/Paten" value="${escapeHtml(sub.judul_publikasi)}" />
+            ${errHtml("wiz-judul")}
           </div>
           <div class="form-field">
             <label for="wiz-jenis">Jenis Publikasi *</label>
-            <select id="wiz-jenis" class="select">
+            <select id="wiz-jenis" class="select" ${invAttr("wiz-jenis")}>
               ${PUBLICATION_TYPES.map((jt) => `<option value="${escapeHtml(jt)}" ${sub.jenis_publikasi === jt ? "selected" : ""}>${escapeHtml(jt)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-jenis")}
           </div>
           <div class="form-field">
             <label for="wiz-kategori">Kategori Publikasi *</label>
-            <select id="wiz-kategori" class="select">
+            <select id="wiz-kategori" class="select" ${invAttr("wiz-kategori")}>
               ${KATEGORI_OPTIONS.map((k) => `<option value="${escapeHtml(k)}" ${sub.kategori_publikasi === k ? "selected" : ""}>${escapeHtml(k)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-kategori")}
           </div>
           <div class="form-field">
             <label for="wiz-fakultas">Fakultas Penulis 1 *</label>
-            <select id="wiz-fakultas" class="select">
+            <select id="wiz-fakultas" class="select" ${invAttr("wiz-fakultas")}>
               ${FAKULTAS_OPTIONS.map((fk) => `<option value="${escapeHtml(fk)}" ${sub.fakultas_penulis_1 === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-fakultas")}
           </div>
           <div class="form-field">
             <label for="wiz-tahun">Tahun Publikasi *</label>
-            <input id="wiz-tahun" class="input" type="number" min="1990" max="2100" required value="${escapeHtml(String(sub.tahun_publikasi || 2026))}" />
+            <input id="wiz-tahun" class="input" type="number" min="1990" max="2100" required ${invAttr("wiz-tahun")} value="${escapeHtml(String(sub.tahun_publikasi || 2026))}" />
+            ${errHtml("wiz-tahun")}
           </div>
           <div class="form-field full">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <label style="margin:0;">Daftar Penulis &amp; Afiliasi *</label>
-              <button type="button" class="btn btn-sm" id="btn-wiz-add-author">➕ Tambah Penulis</button>
+              <span style="font-weight:600;font-size:12.5px;color:var(--astra-text-secondary);">Daftar Penulis &amp; Afiliasi *</span>
+              <button type="button" class="btn btn-sm" id="btn-wiz-add-author">${iconSvg("plus", 14)} Tambah Penulis</button>
             </div>
             <div class="wizard-authors-list">${authorsRowsHtml}</div>
           </div>
           <div class="form-field">
             <label for="wiz-kesesuaian">Kesesuaian Bidang Ilmu *</label>
-            <select id="wiz-kesesuaian" class="select">
+            <select id="wiz-kesesuaian" class="select" ${invAttr("wiz-kesesuaian")}>
               ${KESESUAIAN_OPTIONS.map((k) => `<option value="${escapeHtml(k)}" ${sub.kesesuaian_bidang === k ? "selected" : ""}>${escapeHtml(k)}</option>`).join("")}
             </select>
+            ${errHtml("wiz-kesesuaian")}
           </div>
           ${
             sub.kesesuaian_bidang !== "Semua Sesuai"
               ? `<div class="form-field">
                    <label for="wiz-ketidaksesuaian">Penjelasan Ketidaksesuaian *</label>
-                   <input id="wiz-ketidaksesuaian" class="input" type="text" placeholder="Jelaskan alasan lintas bidang..." value="${escapeHtml(sub.penjelasan_ketidaksesuaian)}" />
+                   <input id="wiz-ketidaksesuaian" class="input" type="text" ${invAttr("wiz-ketidaksesuaian")} placeholder="Jelaskan alasan lintas bidang..." value="${escapeHtml(sub.penjelasan_ketidaksesuaian)}" />
+                   ${errHtml("wiz-ketidaksesuaian")}
                  </div>`
-              : `<div class="form-field"><label>&nbsp;</label><div style="font-size:12px;color:#64748b;padding-top:6px;">Semua penulis sesuai rumpun ilmu.</div></div>`
+              : `<div class="form-field"><span style="font-weight:600;font-size:12.5px;color:var(--astra-text-secondary);">Keterangan Bidang</span><div style="font-size:12.5px;color:var(--astra-text-muted);padding-top:6px;">Semua penulis sesuai rumpun ilmu.</div></div>`
           }
         </div>
       </div>
@@ -1410,12 +1458,13 @@ export function renderPengajuanPage({
       <div class="wizard-section">
         <div class="wizard-section-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <span>Bagian 2 — Detail Spesifik (${escapeHtml(sub.jenis_publikasi)}) &amp; Lampiran Google Drive</span>
-          <a class="btn btn-sm btn-gold" href="${TEMPLATE_DOCX_URL}" download="Template_Laporan_Penelitian_Mandiri_ITB_Asia.docx">⬇️ Unduh Template Laporan Penelitian (.docx)</a>
+          <a class="btn btn-sm btn-gold" href="${TEMPLATE_DOCX_URL}" download="Template_Laporan_Penelitian_Mandiri_ITB_Asia.docx">${iconSvg("download", 14)} Unduh Templat Laporan Penelitian (.docx)</a>
         </div>
         <div class="form-grid">
           <div class="form-field full">
             <label for="wiz-judul-penelitian">Judul Penelitian / Pengabdian Sumber Luaran *</label>
-            <input id="wiz-judul-penelitian" class="input" type="text" required placeholder="Judul penelitian/PkM sesuai kontrak atau laporan penelitian mandiri" value="${escapeHtml(d.judul_penelitian_pengabdian)}" />
+            <input id="wiz-judul-penelitian" class="input" type="text" required ${invAttr("wiz-judul-penelitian")} placeholder="Judul penelitian/PkM sesuai kontrak atau laporan penelitian mandiri" value="${escapeHtml(d.judul_penelitian_pengabdian)}" />
+            ${errHtml("wiz-judul-penelitian")}
           </div>
           ${detailFieldsHtml}
           <div class="form-field">
@@ -1443,7 +1492,10 @@ export function renderPengajuanPage({
 
   const historyRowsHtml =
     savedList.length === 0
-      ? `<div class="empty-mini">Belum ada pengajuan atau pelaporan tersimpan untuk <b>${escapeHtml(authorName || authorKey)}</b> di browser ini.</div>`
+      ? `<div class="empty-mini">
+           <div>Belum ada pengajuan atau pelaporan tersimpan untuk <b>${escapeHtml(authorName || authorKey)}</b> di browser ini.</div>
+           <button type="button" class="btn btn-sm btn-primary" id="btn-wiz-focus-first">${iconSvg("edit", 14)} Isi Formulir di Atas</button>
+         </div>`
       : `<div class="pub-list">${savedList
           .map((item) => {
             const it = normalizeSubmission(item);
@@ -1459,16 +1511,16 @@ export function renderPengajuanPage({
                     <span class="badge ${isItemReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(it.sifat_pendataan)}</span>
                     <span class="badge badge-teal">${escapeHtml(it.jenis_publikasi)}</span>
                     ${it.detail?.peringkat_jurnal ? `<span class="badge badge-green">${escapeHtml(it.detail.peringkat_jurnal)}</span>` : ""}
-                    ${isDisc ? `<span class="badge badge-red">⚠️ Scopus Discontinued</span>` : ""}
-                    <span>📅 ${escapeHtml(String(it.tahun_publikasi || "-"))}</span>
-                    ${it.detail?.nama_jurnal ? `<span>📘 ${escapeHtml(it.detail.nama_jurnal)}</span>` : ""}
-                    ${it.detail?.rekognisi_instansi ? `<span>🏛️ ${escapeHtml(it.detail.rekognisi_instansi)}</span>` : ""}
+                    ${isDisc ? `<span class="badge badge-red">${iconSvg("alert", 13)} Scopus Discontinued</span>` : ""}
+                    <span>${iconSvg("calendar", 13)} ${escapeHtml(String(it.tahun_publikasi || "-"))}</span>
+                    ${it.detail?.nama_jurnal ? `<span>${iconSvg("book", 13)} ${escapeHtml(it.detail.nama_jurnal)}</span>` : ""}
+                    ${it.detail?.rekognisi_instansi ? `<span>${iconSvg("building", 13)} ${escapeHtml(it.detail.rekognisi_instansi)}</span>` : ""}
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0;">
-                  <button type="button" class="btn btn-sm" data-wiz-print="${escapeHtml(it.id)}">🖨️ Cetak PDF</button>
-                  <button type="button" class="btn btn-sm" data-wiz-edit="${escapeHtml(it.id)}">✏️ Edit</button>
-                  <button type="button" class="btn btn-sm btn-danger" data-wiz-del="${escapeHtml(it.id)}">🗑️ Hapus</button>
+                  <button type="button" class="btn btn-sm" data-wiz-print="${escapeHtml(it.id)}">${iconSvg("printer", 14)} Cetak PDF</button>
+                  <button type="button" class="btn btn-sm" data-wiz-edit="${escapeHtml(it.id)}">${iconSvg("edit", 14)} Sunting</button>
+                  <button type="button" class="btn btn-sm btn-danger" data-wiz-del="${escapeHtml(it.id)}" data-wiz-del-title="${escapeHtml(it.judul_publikasi)}">${iconSvg("trash", 14)} Hapus</button>
                 </div>
               </div>
             </div>`;
@@ -1478,30 +1530,30 @@ export function renderPengajuanPage({
   return `
     <div class="card" style="margin-bottom:16px;">
       <div class="card-title">
-        <span>📝 Wizard Pengajuan Reimburse &amp; Lapor Karya — ${escapeHtml(authorName || authorKey)}</span>
-        <span class="badge badge-teal">Schema ASTRA v1.0</span>
+        <span class="card-title-text">${iconSvg("file", 16)} Formulir Pengajuan Reimburse &amp; Lapor Karya — ${escapeHtml(authorName || authorKey)}</span>
+        <span class="badge badge-teal">Skema ASTRA v1.0</span>
       </div>
       ${tabsHtml}
-      ${feedback ? `<div class="alert-box ${feedback.ok ? "ok" : "err"}">${escapeHtml(feedback.message)}</div>` : ""}
-      <form id="form-pengajuan-wizard">
+      ${feedback ? `<div class="alert-box ${feedback.ok ? "ok" : "err"}" role="${feedback.ok ? "status" : "alert"}" aria-live="${feedback.ok ? "polite" : "assertive"}">${escapeHtml(feedback.message)}</div>` : ""}
+      <form id="form-pengajuan-wizard" novalidate>
         ${formBodyHtml}
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-          <button type="submit" class="btn btn-primary">💾 Simpan ke Daftar Pengajuan Saya</button>
-          <button type="button" class="btn" id="btn-wiz-reset">↺ Reset Formulir</button>
+          <button type="submit" class="btn btn-primary">${iconSvg("save", 15)} Simpan ke Daftar Pengajuan Saya</button>
+          <button type="button" class="btn" id="btn-wiz-reset">${iconSvg("reset", 14)} Reset Formulir</button>
         </div>
       </form>
     </div>
 
     <div class="card">
       <div class="card-title">
-        <span>📋 Daftar Riwayat Pengajuan &amp; Pelaporan Saya (${savedList.length})</span>
+        <span class="card-title-text">${iconSvg("clipboard", 16)} Daftar Riwayat Pengajuan &amp; Pelaporan Saya (${savedList.length})</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-gold" id="btn-wiz-export-json" ${savedList.length === 0 ? "disabled" : ""}>📤 Unduh Paket JSON</button>
-          <button type="button" class="btn btn-sm" id="btn-wiz-export-xls" ${savedList.length === 0 ? "disabled" : ""}>📊 Unduh Rekap (.xls)</button>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-wiz-export-json" ${savedList.length === 0 ? "disabled" : ""}>${iconSvg("upload", 14)} Unduh Paket JSON</button>
+          <button type="button" class="btn btn-sm" id="btn-wiz-export-xls" ${savedList.length === 0 ? "disabled" : ""}>${iconSvg("download", 14)} Unduh Rekap (.xls)</button>
         </div>
       </div>
       <div class="alert-box info" style="margin-top:0;">
-        ℹ️ <b>Catatan Integrasi ASTRA:</b> Pada mode web statis, pengajuan tersimpan aman di browser ini dan dapat diunduh sebagai file <code>reimburse_submission_${escapeHtml(authorKey || "dosen")}.json</code> untuk diimpor Admin LP2M. <b>Saat ASTRA Platform online di <code>lppm.asia.ac.id</code>, paket pengajuan ini akan langsung terkirim ke backend server secara otomatis.</b>
+        <b>Catatan Integrasi ASTRA:</b> Pada mode web statis, pengajuan tersimpan aman di browser ini dan dapat diunduh sebagai berkas <code>reimburse_submission_${escapeHtml(authorKey || "dosen")}.json</code> untuk diimpor Admin LP2M. <b>Saat ASTRA Platform daring di <code>lppm.asia.ac.id</code>, paket pengajuan ini akan langsung terkirim ke server secara otomatis.</b>
       </div>
       ${historyRowsHtml}
     </div>
@@ -1543,46 +1595,52 @@ export function renderAdminReimburseQueueCard(queueItems = [], feedback = null, 
 
   const filterBtns = [
     { key: "all", label: `Semua (${items.length})` },
-    { key: "pending", label: `⏳ Menunggu (${pendingCnt})` },
-    { key: "approved", label: `✅ Disetujui (${approvedCnt})` },
-    { key: "revision_requested", label: `↩️ Revisi (${revisionCnt})` },
-    { key: "rejected", label: `❌ Ditolak (${rejectedCnt})` },
+    { key: "pending", label: `Menunggu (${pendingCnt})` },
+    { key: "approved", label: `Disetujui (${approvedCnt})` },
+    { key: "revision_requested", label: `Revisi (${revisionCnt})` },
+    { key: "rejected", label: `Ditolak (${rejectedCnt})` },
   ]
     .map(
       (f) =>
-        `<button type="button" class="btn btn-sm ${activeFilter === f.key ? "btn-primary" : ""}" data-admin-queue-filter="${escapeHtml(f.key)}">${escapeHtml(f.label)}</button>`
+        `<button type="button" class="btn btn-sm ${activeFilter === f.key ? "btn-primary" : ""}" data-admin-queue-filter="${escapeHtml(f.key)}" aria-pressed="${activeFilter === f.key ? "true" : "false"}">${escapeHtml(f.label)}</button>`
     )
     .join("");
 
   return `
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">
-        <span>💰 Impor &amp; Verifikasi Pengajuan Reimburse / Pelaporan Dosen (${items.length})</span>
+        <span class="card-title-text">${iconSvg("wallet", 16)} Impor &amp; Verifikasi Pengajuan Reimburse / Pelaporan Dosen (${items.length})</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-primary" id="btn-admin-export-reimburse-xls" ${items.length === 0 ? "disabled" : ""}>📊 Export Rekap Keuangan (.xls)</button>
-          <button type="button" class="btn btn-sm btn-gold" id="btn-admin-export-decisions-json" ${items.length === 0 ? "disabled" : ""}>📤 Unduh JSON Keputusan</button>
-          ${items.length > 0 ? `<button type="button" class="btn btn-sm" id="btn-admin-clear-reimburse-queue">🗑️ Kosongkan Antrean</button>` : ""}
+          <button type="button" class="btn btn-sm btn-primary" id="btn-admin-export-reimburse-xls" ${items.length === 0 ? "disabled" : ""}>${iconSvg("download", 14)} Ekspor Rekap Keuangan (.xls)</button>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-admin-export-decisions-json" ${items.length === 0 ? "disabled" : ""}>${iconSvg("upload", 14)} Unduh JSON Keputusan</button>
+          ${items.length > 0 ? `<button type="button" class="btn btn-sm btn-danger" id="btn-admin-clear-reimburse-queue">${iconSvg("trash", 14)} Kosongkan Antrean</button>` : ""}
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-        <input type="file" id="input-admin-reimburse-json" accept=".json,application/json" multiple class="input" style="max-width:440px;" />
+        <label class="sr-only" for="input-admin-reimburse-json">Unggah berkas JSON pengajuan reimburse dosen</label>
+        <input type="file" id="input-admin-reimburse-json" accept=".json,application/json" multiple class="input" aria-label="Unggah berkas JSON pengajuan reimburse dosen" style="max-width:440px;" />
         <span class="badge badge-gold">Reimburse: ${reimbCnt}</span>
         <span class="badge badge-blue">Pelaporan Saja: ${repCnt}</span>
-        ${discCnt > 0 ? `<span class="badge badge-red">⚠️ Discontinued: ${discCnt}</span>` : ""}
+        ${discCnt > 0 ? `<span class="badge badge-red">${iconSvg("alert", 13)} Discontinued: ${discCnt}</span>` : ""}
       </div>
       <div class="admin-queue-summary">
         <span class="badge badge-slate">Menunggu (${pendingCnt})</span>
-        <span class="badge badge-green">✅ Disetujui (${approvedCnt} — Total ${escapeHtml(formatRupiah(approvedTotalIdr))})</span>
-        <span class="badge badge-gold">↩️ Revisi (${revisionCnt})</span>
-        <span class="badge badge-red">❌ Ditolak (${rejectedCnt})</span>
+        <span class="badge badge-green">Disetujui (${approvedCnt} — Total ${escapeHtml(formatRupiah(approvedTotalIdr))})</span>
+        <span class="badge badge-gold">Revisi (${revisionCnt})</span>
+        <span class="badge badge-red">Ditolak (${rejectedCnt})</span>
       </div>
       <div class="admin-filter-pills">${filterBtns}</div>
-      ${feedback ? `<div class="alert-box ${feedback.ok ? "ok" : "err"}">${escapeHtml(feedback.message)}</div>` : ""}
+      ${feedback ? `<div class="alert-box ${feedback.ok ? "ok" : "err"}" role="${feedback.ok ? "status" : "alert"}" aria-live="${feedback.ok ? "polite" : "assertive"}">${escapeHtml(feedback.message)}</div>` : ""}
       ${
         items.length === 0
-          ? `<div class="empty-mini">Unggah satu atau beberapa file <code>reimburse_submission_*.json</code> dari dosen untuk melihat antrean verifikasi LP2M &amp; Keuangan.</div>`
+          ? `<div class="empty-mini">
+               <div>Unggah satu atau beberapa berkas <code>reimburse_submission_*.json</code> dari dosen untuk melihat antrean verifikasi LP2M &amp; Keuangan.</div>
+             </div>`
           : visible.length === 0
-            ? `<div class="empty-mini">Tidak ada item dengan filter status terpilih.</div>`
+            ? `<div class="empty-mini">
+                 <div>Tidak ada item dengan filter status terpilih.</div>
+                 <button type="button" class="btn btn-sm btn-primary" data-admin-queue-filter="all">${iconSvg("reset", 14)} Tampilkan Semua Status</button>
+               </div>`
             : `<div class="table-wrap">
                  <table class="vega-table">
                    <thead>
@@ -1599,33 +1657,33 @@ export function renderAdminReimburseQueueCard(queueItems = [], feedback = null, 
                          const kr = item.konfirmasi_reimburse || {};
                          const statusBadge =
                            status === "approved"
-                             ? `<span class="badge badge-green">✅ Disetujui</span>`
+                             ? `<span class="badge badge-green">Disetujui</span>`
                              : status === "revision_requested"
-                               ? `<span class="badge badge-gold">↩️ Revisi</span>`
+                               ? `<span class="badge badge-gold">Revisi</span>`
                                : status === "rejected"
-                                 ? `<span class="badge badge-red">❌ Ditolak</span>`
-                                 : `<span class="badge badge-slate">⏳ Menunggu</span>`;
+                                 ? `<span class="badge badge-red">Ditolak</span>`
+                                 : `<span class="badge badge-slate">Menunggu</span>`;
                          const amtHtml =
                            status === "approved"
-                             ? `<div style="font-weight:700;color:#15803d;font-size:12px;margin-top:3px;">${escapeHtml(formatRupiah(rev.approved_amount_idr))}</div>`
+                             ? `<div style="font-weight:700;color:#166534;font-size:12px;margin-top:3px;">${escapeHtml(formatRupiah(rev.approved_amount_idr))}</div>`
                              : "";
                          const notePreview = rev.reviewer_notes
-                           ? `<div style="font-size:11.5px;color:#475569;margin-top:3px;max-width:210px;">📝 ${escapeHtml(rev.reviewer_notes.length > 90 ? rev.reviewer_notes.slice(0, 87) + "..." : rev.reviewer_notes)}</div>`
+                           ? `<div style="font-size:12px;color:#475569;margin-top:3px;max-width:210px;">Catatan: ${escapeHtml(rev.reviewer_notes.length > 90 ? rev.reviewer_notes.slice(0, 87) + "..." : rev.reviewer_notes)}</div>`
                            : "";
                          const overridePreview = rev.discontinued_override_reason
-                           ? `<div style="font-size:11px;color:#991b1b;margin-top:2px;max-width:210px;">⚠️ Override: ${escapeHtml(rev.discontinued_override_reason.length > 70 ? rev.discontinued_override_reason.slice(0, 67) + "..." : rev.discontinued_override_reason)}</div>`
+                           ? `<div style="font-size:12px;color:#991b1b;margin-top:2px;max-width:210px;">Pengecualian: ${escapeHtml(rev.discontinued_override_reason.length > 70 ? rev.discontinued_override_reason.slice(0, 67) + "..." : rev.discontinued_override_reason)}</div>`
                            : "";
 
                          return `
                          <tr class="${isDisc ? "row-disc" : ""}">
                            <td>${rowIdx + 1}</td>
-                           <td><b>${escapeHtml(item._meta?.author_name || item.authors?.[0]?.name || "-")}</b><br/><small>${escapeHtml(item._meta?.author_key || "-")} • ${escapeHtml(item.fakultas_penulis_1 || "-")}</small></td>
+                           <td><b>${escapeHtml(item._meta?.author_name || item.authors?.[0]?.name || "-")}</b><br/><small>${escapeHtml(item._meta?.author_key || "-")} · ${escapeHtml(item.fakultas_penulis_1 || "-")}</small></td>
                            <td><span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span><br/><small>${escapeHtml(item.jenis_publikasi)}</small></td>
                            <td><b>${escapeHtml(item.judul_publikasi)}</b><br/><small>Tahun ${escapeHtml(String(item.tahun_publikasi || "-"))}</small></td>
                            <td>
                              ${escapeHtml(item.detail?.nama_jurnal || item.detail?.rekognisi_instansi || item.detail?.hki_nomor || "-")}
                              ${item.detail?.peringkat_jurnal ? `<br/><span class="badge badge-teal">${escapeHtml(item.detail.peringkat_jurnal)}</span>` : ""}
-                             ${isDisc ? `<br/><span class="badge badge-red">⚠️ Discontinued</span>` : ""}
+                             ${isDisc ? `<br/><span class="badge badge-red">${iconSvg("alert", 12)} Discontinued</span>` : ""}
                            </td>
                            <td>
                              ${
@@ -1642,11 +1700,11 @@ export function renderAdminReimburseQueueCard(queueItems = [], feedback = null, 
                            </td>
                            <td>
                              <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                               <button type="button" class="btn btn-sm btn-success" data-admin-decide="approved" data-admin-idx="${origIdx}">✅ Setujui</button>
-                               <button type="button" class="btn btn-sm btn-gold" data-admin-decide="revision_requested" data-admin-idx="${origIdx}">↩️ Revisi</button>
-                               <button type="button" class="btn btn-sm btn-danger" data-admin-decide="rejected" data-admin-idx="${origIdx}">❌ Tolak</button>
-                               <button type="button" class="btn btn-sm" data-admin-print-sub="${origIdx}">🖨️ Cetak</button>
-                               <button type="button" class="btn btn-sm" data-admin-del-sub="${origIdx}" title="Hapus item dari antrean">🗑️</button>
+                               <button type="button" class="btn btn-sm btn-success" data-admin-decide="approved" data-admin-idx="${origIdx}">Setujui</button>
+                               <button type="button" class="btn btn-sm btn-gold" data-admin-decide="revision_requested" data-admin-idx="${origIdx}">Revisi</button>
+                               <button type="button" class="btn btn-sm btn-danger" data-admin-decide="rejected" data-admin-idx="${origIdx}">Tolak</button>
+                               <button type="button" class="btn btn-sm" data-admin-print-sub="${origIdx}">${iconSvg("printer", 13)} Cetak</button>
+                               <button type="button" class="btn btn-sm" data-admin-del-sub="${origIdx}" data-admin-del-title="${escapeHtml(item.judul_publikasi || "")}" aria-label="Hapus item ${escapeHtml(item.judul_publikasi || "")} dari antrean">${iconSvg("trash", 14)}</button>
                              </div>
                            </td>
                          </tr>`;

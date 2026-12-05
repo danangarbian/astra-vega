@@ -24,8 +24,8 @@ export function renderDonutChart(segments, { size = 156, thickness = 26, centerL
       <div class="vega-chart-empty">
         <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
           <circle cx="${size / 2}" cy="${size / 2}" r="${(size - thickness) / 2}" fill="none" stroke="#e2e8f0" stroke-width="${thickness}" />
-          <text x="50%" y="48%" text-anchor="middle" font-size="18" font-weight="700" fill="#64748b">0</text>
-          <text x="50%" y="62%" text-anchor="middle" font-size="10" fill="#94a3b8">${esc(centerLabel)}</text>
+          <text x="50%" y="48%" text-anchor="middle" font-size="18" font-weight="700" fill="#475569">0</text>
+          <text x="50%" y="62%" text-anchor="middle" font-size="10" fill="#475569">${esc(centerLabel)}</text>
         </svg>
       </div>
     `;
@@ -68,8 +68,8 @@ export function renderDonutChart(segments, { size = 156, thickness = 26, centerL
       <svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" class="donut-svg" role="img" aria-label="${esc(centerLabel)}">
         <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#eef2f6" stroke-width="${thickness}" />
         ${arcs}
-        <text x="50%" y="48%" text-anchor="middle" font-size="18" font-weight="800" fill="#0b132b">${esc(displayCenter)}</text>
-        <text x="50%" y="62%" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b">${esc(centerLabel)}</text>
+        <text x="50%" y="48%" text-anchor="middle" font-size="18" font-weight="800" fill="#0f172a">${esc(displayCenter)}</text>
+        <text x="50%" y="62%" text-anchor="middle" font-size="10" font-weight="600" fill="#475569">${esc(centerLabel)}</text>
       </svg>
       <div class="chart-legend">${legend}</div>
     </div>
@@ -115,7 +115,7 @@ export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, a
       const gVal = Math.round(frac * maxVal);
       return `
         <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${width - padR}" y2="${gy.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />
-        <text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${gVal}</text>
+        <text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#475569">${gVal}</text>
       `;
     })
     .join("");
@@ -202,7 +202,7 @@ export function renderBarChartSvg(yearlyMap, { width = 460, height = 175, barCol
       const gVal = Math.round(frac * maxVal);
       return `
         <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${width - padR}" y2="${gy.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />
-        <text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${gVal}</text>
+        <text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#475569">${gVal}</text>
       `;
     })
     .join("");

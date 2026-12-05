@@ -48,7 +48,7 @@ import {
   saveAuthorOverlay,
   validateVegaExtensionPayload,
 } from "./importer.js";
-import { avatarFallbackDataUri, escapeHtml, formatNum, safeHref } from "./utils.js";
+import { avatarFallbackDataUri, escapeHtml, formatNum, iconSvg, safeHref } from "./utils.js";
 import {
   applyAdminReviewDecision,
   buildPrintableSubmissionHtml,
@@ -118,6 +118,8 @@ const state = {
   pengajuanDraft: null,
   pengajuanFeedback: null,
   pengajuanLyraMsg: null,
+  pengajuanFieldErrors: {},
+  pengajuanDirty: false,
   adminReimburseQueue: [],
   adminReimburseFeedback: null,
   adminReimburseFilter: "all",
@@ -132,6 +134,163 @@ const state = {
     repoInput: "",
   },
 };
+
+const MODAL_IDS = [
+  "login-modal",
+  "deep-modal",
+  "citation-modal",
+  "editor-modal",
+  "admin-review-modal",
+  "confirm-modal",
+];
+const modalStack = [];
+let pendingConfirmResolve = null;
+
+function announceStatus(message) {
+  const el = document.getElementById("vega-live-status");
+  if (!el) return;
+  el.textContent = "";
+  setTimeout(() => {
+    el.textContent = String(message || "");
+  }, 20);
+}
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  const selectors = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled]):not([type='hidden'])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "[tabindex]:not([tabindex='-1'])",
+  ].join(",");
+  return Array.from(container.querySelectorAll(selectors)).filter(
+    (el) => el.offsetParent !== null || el === document.activeElement
+  );
+}
+
+function openModal(modalOrId, triggerEl = null, focusSelector = null) {
+  const modal = typeof modalOrId === "string" ? document.getElementById(modalOrId) : modalOrId;
+  if (!modal) return;
+  const trig = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const existingIdx = modalStack.findIndex((item) => item.el === modal);
+  if (existingIdx >= 0) modalStack.splice(existingIdx, 1);
+  modalStack.push({ el: modal, trigger: trig });
+  modal.classList.remove("hidden");
+  const focusTarget =
+    (focusSelector ? modal.querySelector(focusSelector) : null) ||
+    getFocusableElements(modal)[0] ||
+    modal.querySelector(".modal-card");
+  if (focusTarget instanceof HTMLElement) {
+    focusTarget.focus();
+  }
+}
+
+function closeModal(modalOrId, { restoreFocus = true } = {}) {
+  const modal = typeof modalOrId === "string" ? document.getElementById(modalOrId) : modalOrId;
+  if (!modal) return;
+  if (modal.id === "confirm-modal" && pendingConfirmResolve) {
+    const res = pendingConfirmResolve;
+    pendingConfirmResolve = null;
+    res(false);
+  }
+  modal.classList.add("hidden");
+  const idx = modalStack.findIndex((item) => item.el === modal);
+  let entry = null;
+  if (idx >= 0) {
+    entry = modalStack.splice(idx, 1)[0];
+  }
+  if (restoreFocus && entry?.trigger instanceof HTMLElement && entry.trigger.isConnected) {
+    entry.trigger.focus();
+  }
+}
+
+function openConfirmDialog({
+  title = "Konfirmasi Tindakan",
+  message = "",
+  confirmLabel = "Hapus",
+  confirmClass = "btn-danger-solid",
+  triggerEl = null,
+} = {}) {
+  const modal = document.getElementById("confirm-modal");
+  const titleEl = document.getElementById("confirm-modal-title");
+  const descEl = document.getElementById("confirm-modal-desc");
+  const acceptBtn = document.getElementById("btn-confirm-accept");
+  if (!modal || !titleEl || !descEl || !acceptBtn) {
+    return Promise.resolve(false);
+  }
+  if (pendingConfirmResolve) {
+    const prev = pendingConfirmResolve;
+    pendingConfirmResolve = null;
+    prev(false);
+  }
+  titleEl.textContent = title;
+  descEl.textContent = message;
+  acceptBtn.textContent = confirmLabel;
+  acceptBtn.className = `btn btn-sm ${confirmClass}`;
+
+  return new Promise((resolve) => {
+    pendingConfirmResolve = resolve;
+    openModal(modal, triggerEl, "#btn-confirm-cancel");
+  });
+}
+
+function resolveConfirmDialog(accepted) {
+  const modal = document.getElementById("confirm-modal");
+  const res = pendingConfirmResolve;
+  pendingConfirmResolve = null;
+  closeModal(modal, { restoreFocus: true });
+  if (res) res(Boolean(accepted));
+}
+
+function openSidebar() {
+  const sidebar = document.getElementById("vega-sidebar");
+  const scrim = document.getElementById("sidebar-scrim");
+  const toggle = document.getElementById("btn-menu-toggle");
+  sidebar?.classList.add("open");
+  scrim?.classList.remove("hidden");
+  scrim?.classList.add("open");
+  if (toggle) toggle.setAttribute("aria-expanded", "true");
+  document.getElementById("btn-close-sidebar")?.focus();
+}
+
+function closeSidebar({ restoreFocus = false } = {}) {
+  const sidebar = document.getElementById("vega-sidebar");
+  const scrim = document.getElementById("sidebar-scrim");
+  const toggle = document.getElementById("btn-menu-toggle");
+  sidebar?.classList.remove("open");
+  scrim?.classList.remove("open");
+  scrim?.classList.add("hidden");
+  if (toggle) toggle.setAttribute("aria-expanded", "false");
+  if (restoreFocus && toggle instanceof HTMLElement) {
+    toggle.focus();
+  }
+}
+
+function isPengajuanDraftDirty() {
+  if (state.pengajuanDirty) return true;
+  if (!state.pengajuanDraft) return false;
+  const cur = syncPengajuanDraftFromDom();
+  const d = cur.detail || {};
+  const kr = cur.konfirmasi_reimburse || {};
+  return Boolean(
+    String(cur.judul_publikasi || "").trim() ||
+    String(d.nama_jurnal || "").trim() ||
+    String(d.judul_penelitian_pengabdian || "").trim() ||
+    String(d.tautan_doi || "").trim() ||
+    String(d.hki_nomor || "").trim() ||
+    String(d.isbn || "").trim() ||
+    String(d.rekognisi_instansi || "").trim() ||
+    String(d.rekognisi_deskripsi || "").trim() ||
+    String(kr.rekening_bank || "").trim() ||
+    String(kr.rekening_nomor || "").trim() ||
+    String(kr.rekening_nama || "").trim() ||
+    String(kr.rekening_kantor_cabang || "").trim() ||
+    String(kr.link_full_text || "").trim() ||
+    String(kr.pernyataan_konfirmasi || "").trim()
+  );
+}
 
 function parseHashRoute() {
   const rawFull = String(globalThis.location?.hash || "#/authors").replace(/^#/, "");
@@ -300,14 +459,14 @@ function renderLecturerWorkspaceCard() {
   return `
     <section class="card lecturer-workspace-card" id="lecturer-workspace-card">
       <div class="card-title" style="margin-bottom:4px;">
-        <span>👋 Meja Kerja Saya — Halo, ${escapeHtml(matched.display_name || matched.name)}</span>
-        <span class="badge badge-teal">${escapeHtml(matched.prodi)} • ${escapeHtml(matched.fakultas)}</span>
+        <span class="card-title-text">${iconSvg("user", 16)} Meja Kerja Saya — Halo, ${escapeHtml(matched.display_name || matched.name)}</span>
+        <span class="badge badge-teal">${escapeHtml(matched.prodi)} · ${escapeHtml(matched.fakultas)}</span>
       </div>
       <div class="workspace-kpis">
         <div class="workspace-kpi">
           <div class="workspace-kpi-lbl">Publikasi Saya</div>
           <div class="workspace-kpi-val">${formatNum(c.merged_publications || 0)}</div>
-          <div class="kpi-sub">Scopus: ${Number(c.scopus || 0)} • GS: ${Number(c.gs || 0)}</div>
+          <div class="kpi-sub">Scopus: ${Number(c.scopus || 0)} · GS: ${Number(c.gs || 0)}</div>
         </div>
         <div class="workspace-kpi">
           <div class="workspace-kpi-lbl">Sitasi</div>
@@ -316,21 +475,21 @@ function renderLecturerWorkspaceCard() {
         </div>
         <div class="workspace-kpi">
           <div class="workspace-kpi-lbl">Skor SINTA</div>
-          <div class="workspace-kpi-val">${formatNum(matched.sinta_score_overall || 0)} <small style="font-size:12px;color:#475569;">/ ${formatNum(matched.sinta_score_3yr || 0)}</small></div>
-          <div class="kpi-sub">Overall / 3Yr (#${Number(matched.affil_rank_3yr || 0)})</div>
+          <div class="workspace-kpi-val">${formatNum(matched.sinta_score_overall || 0)} <small style="font-size:12px;color:var(--astra-text-muted);">/ ${formatNum(matched.sinta_score_3yr || 0)}</small></div>
+          <div class="kpi-sub">Total / 3Th (#${Number(matched.affil_rank_3yr || 0)})</div>
         </div>
         <div class="workspace-kpi">
           <div class="workspace-kpi-lbl">Audit Discontinued</div>
-          <div class="workspace-kpi-val" style="color:${discCount > 0 ? "#b91c1c" : "#15803d"}">${discCount > 0 ? `⚠️ ${discCount} Artikel` : "✓ Bersih"}</div>
-          <div class="kpi-sub">${discCount > 0 ? "Periksa tab Mutation di profil" : "Tidak ada temuan"}</div>
+          <div class="workspace-kpi-val" style="color:${discCount > 0 ? "#991b1b" : "#166534"}">${discCount > 0 ? `${discCount} Artikel` : "Bersih"}</div>
+          <div class="kpi-sub">${discCount > 0 ? "Periksa tab Mutasi di profil" : "Tidak ada temuan"}</div>
         </div>
       </div>
       <div class="workspace-actions">
-        <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(matched.key)}">👤 Buka Profil &amp; Edit Data Saya</button>
-        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-pengajuan">📝 Ajukan Reimburse / Lapor Karya</button>
-        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-sim" data-key="${escapeHtml(matched.key)}">🧮 Simulator What-If SINTA</button>
-        <button type="button" class="btn btn-sm" id="btn-workspace-import">📥 Impor JSON VEGA Ext</button>
-        <button type="button" class="btn btn-sm" id="btn-workspace-export-xls" data-key="${escapeHtml(matched.key)}">📊 Export Excel Karya Saya</button>
+        <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(matched.key)}">${iconSvg("user", 14)} Buka Profil &amp; Sunting Data Saya</button>
+        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-pengajuan">${iconSvg("file", 14)} Ajukan Reimburse / Lapor Karya</button>
+        <button type="button" class="btn btn-sm btn-gold" id="btn-workspace-sim" data-key="${escapeHtml(matched.key)}">${iconSvg("calc", 14)} Simulator What-If SINTA</button>
+        <button type="button" class="btn btn-sm" id="btn-workspace-import">${iconSvg("download", 14)} Impor JSON VEGA Ext</button>
+        <button type="button" class="btn btn-sm" id="btn-workspace-export-xls" data-key="${escapeHtml(matched.key)}">${iconSvg("download", 14)} Ekspor Excel Karya Saya</button>
       </div>
     </section>
   `;
@@ -368,7 +527,10 @@ function renderAllAuthorsPage() {
 
   const listHtml =
     filtered.length === 0
-      ? `<div class="card empty-mini">Tidak ada dosen yang cocok dengan filter pencarian.</div>`
+      ? `<div class="card empty-mini">
+           <div>Tidak ada dosen yang cocok dengan filter pencarian saat ini.</div>
+           <button type="button" class="btn btn-sm btn-primary" id="btn-reset-authors-filter">${iconSvg("reset", 14)} Reset Filter Pencarian</button>
+         </div>`
       : filtered
           .map((a) => {
             const c = a.counts || {};
@@ -379,28 +541,26 @@ function renderAllAuthorsPage() {
               <article class="author-card">
                 <img class="author-avatar" src="${escapeHtml(src)}" alt="${escapeHtml(a.display_name)}" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(fallback)}'" />
                 <div>
-                  <div class="author-name" data-open-author="${escapeHtml(a.key)}">${escapeHtml(a.display_name || a.name)}</div>
+                  <button type="button" class="author-name-btn" data-open-author="${escapeHtml(a.key)}">${escapeHtml(a.display_name || a.name)}</button>
                   <div class="author-meta">
-                    <span>🏛️ ${escapeHtml(a.prodi)} (${escapeHtml(a.fakultas)})</span>
-                    <span>• ${escapeHtml(a.jabfung)}</span>
-                    <span>• SINTA ID: <b>${escapeHtml(a.sinta_id || "-")}</b></span>
-                    <span>• NIDN: <b>${escapeHtml(a.nidn || "-")}</b></span>
+                    <span>${iconSvg("building", 13)} ${escapeHtml(a.prodi)} (${escapeHtml(a.fakultas)})</span>
+                    <span>· ${escapeHtml(a.jabfung)}</span>
+                    <span>· SINTA ID: <b>${escapeHtml(a.sinta_id || "-")}</b></span>
+                    <span>· NIDN: <b>${escapeHtml(a.nidn || "-")}</b></span>
+                    <span>· Scopus ${Number(c.scopus || 0)} · Garuda ${Number(c.garuda || 0)} · GS ${Number(c.gs || 0)}</span>
                   </div>
                   <div class="author-badges">
-                    <span class="badge badge-blue">Scopus: ${Number(c.scopus || 0)}</span>
-                    <span class="badge badge-teal">Garuda: ${Number(c.garuda || 0)}</span>
-                    <span class="badge badge-slate">GS: ${Number(c.gs || 0)}</span>
-                    <span class="badge ${a.active ? "badge-green" : "badge-slate"}">${a.active ? "Active" : "Non-Aktif"}</span>
-                    ${a.verified ? `<span class="badge badge-gold">✓ Verified SINTA</span>` : `<span class="badge badge-slate">Belum Ada SINTA ID</span>`}
-                    ${isLoggedIn && disc > 0 ? `<span class="badge badge-red">⚠️ ${disc} Discontinued</span>` : ""}
+                    <span class="badge ${a.active ? "badge-green" : "badge-slate"}">${a.active ? "Aktif" : "Non-Aktif"}</span>
+                    ${a.verified ? `<span class="badge badge-gold">Terverifikasi SINTA</span>` : `<span class="badge badge-slate">Belum Ada SINTA ID</span>`}
+                    ${isLoggedIn && disc > 0 ? `<span class="badge badge-red">${iconSvg("alert", 12)} ${disc} Discontinued</span>` : ""}
                   </div>
                 </div>
                 <div class="author-scores">
                   <div class="score-box">
-                    <div class="score-item"><strong>${formatNum(a.sinta_score_3yr)}</strong><span>Score 3Yr</span></div>
-                    <div class="score-item"><strong>${formatNum(a.sinta_score_overall)}</strong><span>Overall</span></div>
+                    <div class="score-item"><strong>${formatNum(a.sinta_score_3yr)}</strong><span>Skor 3Th</span></div>
+                    <div class="score-item"><strong>${formatNum(a.sinta_score_overall)}</strong><span>Total</span></div>
                   </div>
-                  <button class="btn btn-sm btn-primary" data-open-author="${escapeHtml(a.key)}">Buka Profil (10 Tab) →</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(a.key)}">Buka Profil (10 Tab) →</button>
                 </div>
               </article>
             `;
@@ -413,65 +573,80 @@ function renderAllAuthorsPage() {
       <div>
         <div class="card" style="margin-bottom:14px;">
           <div class="filter-bar">
-            <input id="filter-q" class="input" type="search" placeholder="Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang..." value="${escapeHtml(f.q)}" />
-            <select id="filter-prodi" class="select">
-              <option value="">Semua Prodi (${prodis.length})</option>
-              ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
-            </select>
-            <select id="filter-fakultas" class="select">
-              <option value="">Semua Fakultas</option>
-              ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
-            </select>
-            <select id="filter-jabfung" class="select">
-              <option value="">Semua Jabfung</option>
-              ${jabfungs.map((jf) => `<option value="${escapeHtml(jf)}" ${f.jabfung === jf ? "selected" : ""}>${escapeHtml(jf)}</option>`).join("")}
-            </select>
-            <select id="filter-sort" class="select">
-              <option value="score_3yr" ${f.sort === "score_3yr" ? "selected" : ""}>Sort: Score 3Yr</option>
-              <option value="score_overall" ${f.sort === "score_overall" ? "selected" : ""}>Sort: Score Overall</option>
-              <option value="scopus_docs" ${f.sort === "scopus_docs" ? "selected" : ""}>Sort: Scopus Docs</option>
-              <option value="h_scopus" ${f.sort === "h_scopus" ? "selected" : ""}>Sort: H-Index Scopus</option>
-              <option value="name_az" ${f.sort === "name_az" ? "selected" : ""}>Sort: Nama A–Z</option>
-            </select>
+            <div>
+              <label class="sr-only" for="filter-q">Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang</label>
+              <input id="filter-q" class="input" type="search" aria-label="Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang" placeholder="Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang..." value="${escapeHtml(f.q)}" />
+            </div>
+            <div>
+              <label class="sr-only" for="filter-prodi">Filter Program Studi</label>
+              <select id="filter-prodi" class="select" aria-label="Filter Program Studi">
+                <option value="">Semua Prodi (${prodis.length})</option>
+                ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="sr-only" for="filter-fakultas">Filter Fakultas</label>
+              <select id="filter-fakultas" class="select" aria-label="Filter Fakultas">
+                <option value="">Semua Fakultas</option>
+                ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="sr-only" for="filter-jabfung">Filter Jabatan Fungsional</label>
+              <select id="filter-jabfung" class="select" aria-label="Filter Jabatan Fungsional">
+                <option value="">Semua Jabfung</option>
+                ${jabfungs.map((jf) => `<option value="${escapeHtml(jf)}" ${f.jabfung === jf ? "selected" : ""}>${escapeHtml(jf)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="sr-only" for="filter-sort">Urutkan Daftar Dosen</label>
+              <select id="filter-sort" class="select" aria-label="Urutkan Daftar Dosen">
+                <option value="score_3yr" ${f.sort === "score_3yr" ? "selected" : ""}>Urutkan: Skor 3Th</option>
+                <option value="score_overall" ${f.sort === "score_overall" ? "selected" : ""}>Urutkan: Skor Total</option>
+                <option value="scopus_docs" ${f.sort === "scopus_docs" ? "selected" : ""}>Urutkan: Dokumen Scopus</option>
+                <option value="h_scopus" ${f.sort === "h_scopus" ? "selected" : ""}>Urutkan: H-Index Scopus</option>
+                <option value="name_az" ${f.sort === "name_az" ? "selected" : ""}>Urutkan: Nama A–Z</option>
+              </select>
+            </div>
           </div>
           <div class="filter-subrow">
             ${
               isLoggedIn
                 ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
                      <input type="checkbox" id="filter-disc" ${f.onlyDiscontinued ? "checked" : ""} />
-                     <span>⚠️ Hanya tampilkan dosen dengan Discontinued Alert</span>
+                     <span>Hanya tampilkan dosen dengan Discontinued Alert</span>
                    </label>`
-                : `<span class="badge badge-slate">🎓 Mode Publik / Mahasiswa — Klik profil dosen atau Deep Search untuk sitasi artikel</span>`
+                : `<span class="badge badge-slate">Mode Publik — Pilih profil dosen atau Pencarian Publikasi untuk sitasi artikel</span>`
             }
-            <span>Menampilkan <b>${filtered.length}</b> dari <b>${state.authorsIndex.length}</b> dosen ITB Asia Malang</span>
+            <span aria-live="polite">Menampilkan <b>${filtered.length}</b> dari <b>${state.authorsIndex.length}</b> dosen ITB Asia Malang</span>
           </div>
         </div>
         <div class="author-list">${listHtml}</div>
       </div>
 
       <aside class="side-stack" id="authors-side-summary">
-        <div class="badge badge-blue" id="authors-scope-badge" style="align-self:flex-start;padding:5px 10px;font-size:11.5px;white-space:normal;line-height:1.35;">📍 ${escapeHtml(scopeBadgeText)}</div>
+        <div class="badge badge-blue" id="authors-scope-badge" style="align-self:flex-start;padding:6px 11px;font-size:12px;white-space:normal;line-height:1.35;">${escapeHtml(scopeBadgeText)}</div>
         <div class="kpi-card">
-          <div class="kpi-lbl">Total Authors</div>
+          <div class="kpi-lbl">Total Peneliti</div>
           <div class="kpi-val" id="side-total-authors">${sideStats.totalAuthors}</div>
-          <div class="kpi-sub">${sideStats.withSinta} ber-SINTA ID • ${sideStats.activeCount} Aktif</div>
+          <div class="kpi-sub">${sideStats.withSinta} ber-SINTA ID · ${sideStats.activeCount} Aktif</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-lbl">Total Publikasi Terdeduplikasi</div>
           <div class="kpi-val" id="side-total-pubs">${formatNum(sideStats.mergedPublications)}</div>
-          <div class="kpi-sub">Scopus: ${formatNum(sideStats.scopus)} • Garuda: ${formatNum(sideStats.garuda)} • GS: ${formatNum(sideStats.gs)}</div>
+          <div class="kpi-sub">Scopus: ${formatNum(sideStats.scopus)} · Garuda: ${formatNum(sideStats.garuda)} · GS: ${formatNum(sideStats.gs)}</div>
         </div>
         ${
           isLoggedIn
-            ? `<div class="kpi-card alert" style="cursor:pointer;" id="card-goto-disc">
-                 <div class="kpi-lbl">⚠️ Discontinued Alerts (Scopus)</div>
+            ? `<button type="button" class="kpi-card alert" style="cursor:pointer;text-align:left;border-width:1px;" id="card-goto-disc">
+                 <div class="kpi-lbl">${iconSvg("alert", 13)} Discontinued Alerts (Scopus)</div>
                  <div class="kpi-val">${sideStats.discontinuedAlerts}</div>
-                 <div class="kpi-sub">Klik untuk melihat audit jurnal Discontinued →</div>
-               </div>`
+                 <div class="kpi-sub">Lihat audit jurnal Discontinued →</div>
+               </button>`
             : ""
         }
         <div class="card">
-          <div class="card-title">🎓 Academic Rank (Jabfung)</div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Peringkat Akademik (Jabfung)</span></div>
           ${renderDonutChart(buildAcademicRankSegments(sideStats.jabfung), { size: 142, thickness: 24, centerLabel: "Dosen" })}
         </div>
       </aside>
@@ -489,46 +664,46 @@ function renderCampusDashboardPage() {
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
       <div>
-        <h2 style="margin:0;color:#0b132b;">Dashboard Akademik Kampus — ITB Asia Malang (072023)</h2>
-        <div style="font-size:12.5px;color:#64748b;">Sinkronisasi SINTA Live (${cs.sources?.sinta_authors_harvested || 0} profil) + LP2M Local + LYRA Knowledge Base (${escapeHtml(lc.lyra_generated_at || "-")})</div>
+        <h1 style="margin:0;font-size:20px;color:#0f172a;">Dasbor Akademik Kampus — ITB Asia Malang (072023)</h1>
+        <div style="font-size:12.5px;color:#475569;">Sinkronisasi SINTA Live (${cs.sources?.sinta_authors_harvested || 0} profil) + LP2M Local + LYRA Knowledge Base (${escapeHtml(lc.lyra_generated_at || "-")})</div>
       </div>
       ${
         isLoggedIn
-          ? `<button class="btn btn-primary" id="btn-export-campus-xls">📊 Export Rekap 84 Dosen (.xls)</button>`
-          : `<span class="badge badge-slate">🔒 Login Dosen untuk Export Excel Rekap</span>`
+          ? `<button type="button" class="btn btn-primary" id="btn-export-campus-xls">${iconSvg("download", 15)} Ekspor Rekap 84 Dosen (.xls)</button>`
+          : `<span class="badge badge-slate">${iconSvg("lock", 13)} Login Dosen untuk Ekspor Excel Rekap</span>`
       }
     </div>
 
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-lbl">Total Dosen</div><div class="kpi-val">${cs.total_lecturers || 0}</div><div class="kpi-sub">${cs.lecturers_with_sinta || 0} SINTA ID</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Publikasi Terdeduplikasi</div><div class="kpi-val">${formatNum(totals.merged_publications)}</div><div class="kpi-sub">${formatNum(lc.lyra_matched_publications)} Termatch LYRA</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Scopus / Garuda / GS</div><div class="kpi-val">${formatNum(totals.scopus_documents)} / ${formatNum(totals.garuda_documents)}</div><div class="kpi-sub">GS: ${formatNum(totals.gs_documents)} • WoS: ${formatNum(totals.wos_documents)}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Riset & PkM (LP2M)</div><div class="kpi-val">${formatNum(totals.researches)} / ${formatNum(totals.services)}</div><div class="kpi-sub">Buku: ${totals.books || 0} • HKI: ${totals.iprs || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Publikasi Terdeduplikasi</div><div class="kpi-val">${formatNum(totals.merged_publications)}</div><div class="kpi-sub">${formatNum(lc.lyra_matched_publications)} Cocok LYRA</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Scopus / Garuda / GS</div><div class="kpi-val">${formatNum(totals.scopus_documents)} / ${formatNum(totals.garuda_documents)}</div><div class="kpi-sub">GS: ${formatNum(totals.gs_documents)} · WoS: ${formatNum(totals.wos_documents)}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Riset &amp; PkM (LP2M)</div><div class="kpi-val">${formatNum(totals.researches)} / ${formatNum(totals.services)}</div><div class="kpi-sub">Buku: ${totals.books || 0} · HKI: ${totals.iprs || 0}</div></div>
       ${
         isLoggedIn
-          ? `<div class="kpi-card alert" style="cursor:pointer;" id="dash-goto-disc"><div class="kpi-lbl">⚠️ Discontinued Alerts</div><div class="kpi-val">${totals.discontinued_alerts || 0}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} • Diamond: ${lc.diamond_oa_matched || 0}</div></div>`
-          : `<div class="kpi-card"><div class="kpi-lbl">Sitasi &amp; Open Access</div><div class="kpi-val">${formatNum(totals.total_yearly_citations || 0)}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} • Diamond OA: ${lc.diamond_oa_matched || 0}</div></div>`
+          ? `<button type="button" class="kpi-card alert" style="cursor:pointer;text-align:left;border-width:1px;" id="dash-goto-disc"><div class="kpi-lbl">${iconSvg("alert", 13)} Discontinued Alerts</div><div class="kpi-val">${totals.discontinued_alerts || 0}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond: ${lc.diamond_oa_matched || 0}</div></button>`
+          : `<div class="kpi-card"><div class="kpi-lbl">Sitasi &amp; Open Access</div><div class="kpi-val">${formatNum(totals.total_yearly_citations || 0)}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond OA: ${lc.diamond_oa_matched || 0}</div></div>`
       }
     </div>
 
     <div class="charts-two-col">
       <div class="card">
-        <div class="card-title">📈 Tren Publikasi Tahunan Kampus</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("trend", 16)} Tren Publikasi Tahunan Kampus</span></div>
         ${renderYearlyTrendChart(cs.publications_by_year || {}, { width: 460, height: 170 })}
       </div>
       <div class="card">
-        <div class="card-title">📊 Tren Sitasi per Tahun Kampus (LP2M DB &amp; OpenAlex)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Tren Sitasi per Tahun Kampus (LP2M DB &amp; OpenAlex)</span></div>
         ${renderBarChartSvg(cs.citations_by_year || {}, { width: 460, height: 170, unitLabel: "sitasi" })}
       </div>
     </div>
 
     <div class="charts-two-col">
       <div class="card">
-        <div class="card-title">🍩 Academic Rank (Jabatan Fungsional)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Peringkat Akademik (Jabatan Fungsional)</span></div>
         ${renderDonutChart(buildAcademicRankSegments(dist.jabatan_fungsional), { centerLabel: "Dosen" })}
       </div>
       <div class="card">
-        <div class="card-title">🍩 Mutu Publikasi Termatch LYRA (Scopus Quartile)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Mutu Publikasi Cocok LYRA (Kuartil Scopus)</span></div>
         ${renderDonutChart(
           [
             { label: "Q1", value: lc.quartiles?.Q1 || 0, color: "#34d399" },
@@ -544,11 +719,11 @@ function renderCampusDashboardPage() {
 
     <div class="charts-two-col">
       <div class="card">
-        <div class="card-title">🏛️ Sebaran Dosen per Program Studi</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("building", 16)} Sebaran Dosen per Program Studi</span></div>
         ${renderHorizontalBarChart(dist.prodi, { color: "#38bdf8" })}
       </div>
       <div class="card">
-        <div class="card-title">🏫 Sebaran Dosen per Fakultas & SINTA Rank</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("building", 16)} Sebaran Dosen per Fakultas &amp; Peringkat SINTA</span></div>
         ${renderHorizontalBarChart(dist.fakultas, { color: "#14b8a6" })}
         <div style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap;">
           ${Object.entries(lc.sinta_ranks || {})
@@ -559,10 +734,10 @@ function renderCampusDashboardPage() {
     </div>
 
     <div class="card">
-      <div class="card-title">🏆 Top 15 Dosen (SINTA Score 3Yr)</div>
+      <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} 15 Besar Dosen (Skor SINTA 3 Tahun)</span></div>
       <div class="table-wrap">
         <table class="vega-table">
-          <thead><tr><th>Rank</th><th>Nama & Gelar</th><th>Prodi</th><th>SINTA ID</th><th>Score 3Yr</th><th>Score Overall</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Peringkat</th><th>Nama &amp; Gelar</th><th>Prodi</th><th>SINTA ID</th><th>Skor 3Th</th><th>Skor Total</th><th>Aksi</th></tr></thead>
           <tbody>
             ${(cs.top_authors_3yr || [])
               .map(
@@ -574,7 +749,7 @@ function renderCampusDashboardPage() {
                 <td>${escapeHtml(t.sinta_id)}</td>
                 <td><b>${formatNum(t.sinta_score_3yr)}</b></td>
                 <td>${formatNum(t.sinta_score_overall)}</td>
-                <td><button class="btn btn-sm" data-open-author="${escapeHtml(t.key)}">Profil →</button></td>
+                <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(t.key)}">Profil →</button></td>
               </tr>`
               )
               .join("")}
@@ -615,12 +790,12 @@ async function ensureDiscontinuedAlerts() {
 export function renderDiscontinuedGateCard() {
   return `
     <div class="card" id="discontinued-gate-card">
-      <div class="card-title">🔒 Audit Jurnal Scopus Discontinued</div>
+      <div class="card-title"><span class="card-title-text">${iconSvg("lock", 16)} Audit Jurnal Scopus Discontinued</span></div>
       <div class="alert-box info" style="margin-top:0;">
         Halaman Audit Jurnal Discontinued khusus untuk <b>Dosen &amp; Admin LP2M ITB Asia Malang</b>.
         Silakan masuk menggunakan <b>NIDN / NUPTK</b> atau akun <b>Admin LP2M</b> untuk melihat rincian audit internal.
       </div>
-      <button class="btn btn-primary" type="button" id="btn-open-login-from-disc">🔐 Login Dosen / Admin</button>
+      <button class="btn btn-primary" type="button" id="btn-open-login-from-disc">${iconSvg("lock", 14)} Login Dosen / Admin</button>
     </div>
   `;
 }
@@ -632,34 +807,41 @@ export function renderDiscontinuedPage(rows, isLoggedIn = auth.isAuthenticated()
   return `
     <div class="card">
       <div class="card-title">
-        <span>⚠️ Audit Publikasi di Jurnal Scopus Discontinued (${rows.length} Temuan)</span>
-        <button class="btn btn-sm btn-danger" id="btn-export-disc-xls">📊 Export Excel Audit (.xls)</button>
+        <span class="card-title-text">${iconSvg("alert", 16)} Audit Publikasi pada Jurnal Scopus Discontinued (${rows.length} Temuan)</span>
+        <button type="button" class="btn btn-sm btn-danger" id="btn-export-disc-xls">${iconSvg("download", 14)} Ekspor Excel Audit (.xls)</button>
       </div>
-      <div class="alert-box err" style="margin-top:0;">
+      <div class="alert-box err" role="alert" style="margin-top:0;">
         Daftar di bawah ini adalah publikasi dosen ITB Asia Malang yang terdeteksi berstatus <b>Discontinued</b> pada LYRA Reference Cache (Elsevier Oct 2026 + ScimagoJR). Verifikasi sebelum klaim akreditasi atau insentif.
       </div>
-      <div class="table-wrap">
-        <table class="vega-table">
-          <thead><tr><th>No</th><th>Dosen</th><th>Prodi</th><th>Judul Publikasi</th><th>Jurnal / Venue</th><th>ISSN</th><th>Tahun</th><th>Aksi</th></tr></thead>
-          <tbody>
-            ${rows
-              .map(
-                (r, idx) => `
-              <tr class="row-disc">
-                <td>${idx + 1}</td>
-                <td><b>${escapeHtml(r.author_name)}</b></td>
-                <td>${escapeHtml(r.prodi)}</td>
-                <td>${escapeHtml(r.title)}</td>
-                <td>${escapeHtml(r.venue)}</td>
-                <td><code>${escapeHtml(r.lyra_issn || "-")}</code></td>
-                <td>${escapeHtml(r.year || "-")}</td>
-                <td><button class="btn btn-sm" data-open-author="${escapeHtml(r.author_key)}">Buka Profil →</button></td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-      </div>
+      ${
+        rows.length === 0
+          ? `<div class="empty-mini">
+               <div>Tidak ada publikasi yang terdeteksi pada jurnal berstatus Discontinued.</div>
+               <a class="btn btn-sm btn-primary" href="#/authors">Kembali ke Direktori Dosen</a>
+             </div>`
+          : `<div class="table-wrap">
+               <table class="vega-table">
+                 <thead><tr><th>No</th><th>Dosen</th><th>Prodi</th><th>Judul Publikasi</th><th>Jurnal / Venue</th><th>ISSN</th><th>Tahun</th><th>Aksi</th></tr></thead>
+                 <tbody>
+                   ${rows
+                     .map(
+                       (r, idx) => `
+                     <tr class="row-disc">
+                       <td>${idx + 1}</td>
+                       <td><b>${escapeHtml(r.author_name)}</b></td>
+                       <td>${escapeHtml(r.prodi)}</td>
+                       <td>${escapeHtml(r.title)}</td>
+                       <td>${escapeHtml(r.venue)}</td>
+                       <td><code>${escapeHtml(r.lyra_issn || "-")}</code></td>
+                       <td>${escapeHtml(r.year || "-")}</td>
+                       <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(r.author_key)}">Buka Profil →</button></td>
+                     </tr>`
+                     )
+                     .join("")}
+                 </tbody>
+               </table>
+             </div>`
+      }
     </div>
   `;
 }
@@ -668,22 +850,22 @@ function renderVegaExtensionDownloadCard() {
   return `
     <div class="card ext-download-card" style="margin-bottom:16px;">
       <div class="card-title">
-        <span>🧩 Unduh &amp; Pasang VEGA Extension v3.0.0</span>
-        <span class="badge badge-gold">Chrome • Edge • Firefox</span>
+        <span class="card-title-text">${iconSvg("puzzle", 16)} Unduh &amp; Pasang VEGA Extension v3.0.0</span>
+        <span class="badge badge-gold">Chrome · Edge · Firefox</span>
       </div>
-      <p style="margin:0 0 12px 0;color:#334155;">
-        Ekstensi browser resmi ekosistem <b>ASTRA</b> untuk membaca profil Google Scholar dosen secara langsung, mencocokkan jurnal terhadap <b>LYRA (77.838+ jurnal Scopus/SINTA/DOAJ/Discontinued)</b>, dan mengekspor file <code>VEGA_ASTRA_*.json</code> siap impor ke VEGA Web.
+      <p style="margin:0 0 12px 0;color:var(--astra-text-secondary);">
+        Ekstensi browser resmi ekosistem <b>ASTRA</b> untuk membaca profil Google Scholar dosen secara langsung, mencocokkan jurnal terhadap <b>LYRA (77.838+ jurnal Scopus/SINTA/DOAJ/Discontinued)</b>, dan mengekspor berkas <code>VEGA_ASTRA_*.json</code> siap impor ke VEGA Web.
       </p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-        <a class="btn btn-primary" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">⬇️ Unduh VEGA Ext v3.0.0 (.zip)</a>
-        <a class="btn btn-sm" href="./downloads/CARA_INSTALL_VEGA.md" target="_blank" rel="noopener noreferrer">📖 Baca Panduan Lengkap (CARA_INSTALL_VEGA.md)</a>
+        <a class="btn btn-primary" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">${iconSvg("download", 15)} Unduh VEGA Ext v3.0.0 (.zip)</a>
+        <a class="btn btn-sm" href="./downloads/CARA_INSTALL_VEGA.md" target="_blank" rel="noopener noreferrer">${iconSvg("book", 14)} Baca Panduan Lengkap (CARA_INSTALL_VEGA.md)</a>
       </div>
       <div class="ext-steps-grid">
         <div class="ext-step-item">
           <div class="ext-step-num">1</div>
           <div>
             <strong>Unduh &amp; Ekstrak ZIP</strong>
-            <div class="ext-step-desc">Ekstrak <code>VEGA_Extension_v3.0.0.zip</code> ke folder permanen (misal <code>D:\\VEGA-Extension\\</code>) hingga terlihat file <code>manifest.json</code>.</div>
+            <div class="ext-step-desc">Ekstrak <code>VEGA_Extension_v3.0.0.zip</code> ke folder permanen (misal <code>D:\\VEGA-Extension\\</code>) hingga terlihat berkas <code>manifest.json</code>.</div>
           </div>
         </div>
         <div class="ext-step-item">
@@ -691,7 +873,7 @@ function renderVegaExtensionDownloadCard() {
           <div>
             <strong>Pasang di Browser</strong>
             <div class="ext-step-desc">
-              <b>Chrome/Edge:</b> buka <code>chrome://extensions/</code> atau <code>edge://extensions/</code> → aktifkan <b>Developer mode</b> → klik <b>Load unpacked</b> → pilih folder ekstrak.<br />
+              <b>Chrome/Edge:</b> buka <code>chrome://extensions/</code> atau <code>edge://extensions/</code> → aktifkan <b>Developer mode</b> → pilih <b>Load unpacked</b> → pilih folder ekstrak.<br />
               <b>Firefox:</b> buka <code>about:debugging#/runtime/this-firefox</code> → <b>Load Temporary Add-on...</b> → pilih <code>manifest.json</code>.
             </div>
           </div>
@@ -699,15 +881,15 @@ function renderVegaExtensionDownloadCard() {
         <div class="ext-step-item">
           <div class="ext-step-num">3</div>
           <div>
-            <strong>Sync Cache LYRA</strong>
-            <div class="ext-step-desc">Pin ikon <b>VEGA</b> di toolbar browser, buka popup-nya, lalu klik <b>🔄 Sync Cache LYRA Sekarang</b>.</div>
+            <strong>Sinkronkan Cache LYRA</strong>
+            <div class="ext-step-desc">Sematkan ikon <b>VEGA</b> di bilah alat browser, buka popup-nya, lalu klik <b>Sync Cache LYRA Sekarang</b>.</div>
           </div>
         </div>
         <div class="ext-step-item">
           <div class="ext-step-num">4</div>
           <div>
             <strong>Ekspor JSON ASTRA &amp; Impor</strong>
-            <div class="ext-step-desc">Buka profil Google Scholar Anda, cek badge Q1–Q4 / S1–S6 / Discontinued, klik <b>🚀 Export JSON ASTRA</b>, lalu unggah di form bawah.</div>
+            <div class="ext-step-desc">Buka profil Google Scholar Anda, periksa lencana Q1–Q4 / S1–S6 / Discontinued, klik <b>Export JSON ASTRA</b>, lalu unggah di formulir bawah.</div>
           </div>
         </div>
       </div>
@@ -722,11 +904,11 @@ function renderImportPage() {
     return `
       ${downloadCard}
       <div class="card">
-        <div class="card-title">📥 Impor JSON VEGA Extension (Export JSON ASTRA)</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("upload", 16)} Impor JSON VEGA Extension (Export JSON ASTRA)</span></div>
         <div class="alert-box info">
-          Fitur unggah &amp; penggabungan JSON memerlukan autentikasi dosen (NIDN / NUPTK) atau Admin LP2M. Silakan klik tombol <b>🔐 Login Dosen / Admin</b> pada bilah atas terlebih dahulu.
+          Fitur unggah &amp; penggabungan JSON memerlukan autentikasi dosen (NIDN / NUPTK) atau Admin LP2M. Silakan tekan tombol <b>Login Dosen / Admin</b> pada bilah atas terlebih dahulu.
         </div>
-        <button class="btn btn-primary" id="btn-open-login-from-import">🔐 Login Dosen Sekarang</button>
+        <button type="button" class="btn btn-primary" id="btn-open-login-from-import">${iconSvg("lock", 14)} Login Dosen Sekarang</button>
       </div>
     `;
   }
@@ -737,25 +919,26 @@ function renderImportPage() {
   return `
     ${downloadCard}
     <div class="card" style="margin-bottom:16px;">
-      <div class="card-title">📥 Impor Hasil Ekstraksi VEGA Extension (.json)</div>
-      <p style="margin-top:0;color:#475569;">
-        Unggah file <code>VEGA_ASTRA_*.json</code> hasil tombol <b>Export JSON ASTRA</b> pada VEGA Extension v3.0.0.
+      <div class="card-title"><span class="card-title-text">${iconSvg("upload", 16)} Impor Hasil Ekstraksi VEGA Extension (.json)</span></div>
+      <p style="margin-top:0;color:var(--astra-text-muted);">
+        Unggah berkas <code>VEGA_ASTRA_*.json</code> hasil tombol <b>Export JSON ASTRA</b> pada VEGA Extension v3.0.0.
         Sistem memvalidasi skema, mencocokkan profil dosen (SINTA ID, Google Scholar ID, atau Nama), melakukan deduplikasi otomatis (DOI &amp; Judul+Tahun), dan menyimpan overlay lokal di browser Anda.
       </p>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-        <input type="file" id="input-vega-json" accept=".json,application/json" class="input" style="max-width:420px;" />
+        <label class="sr-only" for="input-vega-json">Pilih berkas JSON hasil ekspor VEGA Extension</label>
+        <input type="file" id="input-vega-json" accept=".json,application/json" class="input" aria-label="Pilih berkas JSON hasil ekspor VEGA Extension" style="max-width:420px;" />
       </div>
-      ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}">${escapeHtml(fb.message)}</div>` : ""}
+      ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}" role="${fb.ok ? "status" : "alert"}" aria-live="${fb.ok ? "polite" : "assertive"}">${escapeHtml(fb.message)}</div>` : ""}
     </div>
 
     ${
       prev
         ? `<div class="card">
-             <div class="card-title">🔍 Pratinjau Payload Impor</div>
+             <div class="card-title"><span class="card-title-text">${iconSvg("search", 16)} Pratinjau Payload Impor</span></div>
              <div class="index-stat-row"><span>Penulis di Payload</span><strong>${escapeHtml(prev.payload.author?.name || "-")} (SINTA ID: ${escapeHtml(prev.payload.author?.sinta_id || "-")})</strong></div>
              <div class="index-stat-row"><span>Jumlah Publikasi di Payload</span><strong>${prev.payload.publications.length} dokumen</strong></div>
              <div style="margin:12px 0;">
-               <label style="font-weight:700;display:block;margin-bottom:4px;">Target Profil Dosen di VEGA Web:</label>
+               <label for="select-import-target" style="font-weight:700;display:block;margin-bottom:4px;">Target Profil Dosen di VEGA Web:</label>
                <select id="select-import-target" class="select" style="max-width:480px;">
                  <option value="">-- Pilih Profil Dosen --</option>
                  ${state.authorsIndex
@@ -766,11 +949,11 @@ function renderImportPage() {
                </select>
              </div>
              <div style="display:flex;gap:10px;flex-wrap:wrap;">
-               <button class="btn btn-primary" id="btn-commit-import">✓ Gabungkan & Simpan Overlay Lokal</button>
+               <button type="button" class="btn btn-primary" id="btn-commit-import">${iconSvg("check", 14)} Gabungkan &amp; Simpan Overlay Lokal</button>
                ${
                  prev.mergedAuthor
-                   ? `<button class="btn btn-gold" id="btn-download-snapshot">💾 Unduh Snapshot Author JSON</button>
-                      <button class="btn" data-open-author="${escapeHtml(state.importTargetKey)}">👤 Buka Profil Dosen →</button>`
+                   ? `<button type="button" class="btn btn-gold" id="btn-download-snapshot">${iconSvg("save", 14)} Unduh Snapshot Author JSON</button>
+                      <button type="button" class="btn" data-open-author="${escapeHtml(state.importTargetKey)}">${iconSvg("user", 14)} Buka Profil Dosen →</button>`
                    : ""
                }
              </div>
@@ -860,10 +1043,10 @@ async function pollLocalJobOnce() {
     const badgeEl = document.getElementById("local-job-badge");
     if (badgeEl && data.job) {
       badgeEl.textContent = data.job.running
-        ? `⏳ Berjalan: ${data.job.step || "proses"}`
+        ? `Berjalan: ${data.job.step || "proses"}`
         : data.job.exit_code === 0
-        ? "✓ Selesai (exit=0)"
-        : `⚠️ Berhenti (exit=${data.job.exit_code})`;
+        ? "Selesai (exit=0)"
+        : `Berhenti (exit=${data.job.exit_code})`;
     }
 
     if (!data.job?.running) {
@@ -873,12 +1056,12 @@ async function pollLocalJobOnce() {
         await refreshPortalDataAfterLocalJob(data.job?.mode);
         state.adminFeedback = {
           ok: true,
-          message: `✓ Proses '${data.job.mode}' selesai sukses, data web diperbarui & siap push.`,
+          message: `Proses '${data.job.mode}' selesai sukses, data web diperbarui & siap unggah.`,
         };
       } else {
         state.adminFeedback = {
           ok: false,
-          message: `Proses '${data.job?.mode || "update"}' selesai dengan error (exit=${data.job?.exit_code}). Periksa log di bawah.`,
+          message: `Proses '${data.job?.mode || "update"}' selesai dengan galat (exit=${data.job?.exit_code}). Periksa log di bawah.`,
         };
       }
       if (state.route.page === "admin") renderApp();
@@ -900,11 +1083,11 @@ function renderLocalControlSection() {
     return `
       <div class="card" style="margin-bottom:14px;">
         <div class="card-title">
-          <span>☁️ Mode Web Statis (GitHub Pages)</span>
+          <span class="card-title-text">${iconSvg("cloud", 16)} Mode Web Statis (GitHub Pages)</span>
           <span class="badge badge-slate">Local Control Server Nonaktif</span>
         </div>
-        <div style="font-size:12.5px;color:#475569;">
-          Anda sedang mengakses versi statis (atau bukan melalui <code>BUKA_VEGA_WEB.bat</code>). Gunakan tombol <b>💾 Unduh admin_overrides.json</b> di bawah, lalu simpan ke <code>data/overrides/admin_overrides.json</code>. Untuk mengaktifkan <b>Tombol 1-Klik Update, Auto-Sync Repo <code>astra-vega</code>, &amp; Push GitHub</b>, jalankan <code>BUKA_VEGA_WEB.bat</code> di komputer lokal (<code>http://127.0.0.1:8095</code>).
+        <div style="font-size:12.5px;color:var(--astra-text-muted);">
+          Anda sedang mengakses versi statis (atau bukan melalui <code>BUKA_VEGA_WEB.bat</code>). Gunakan tombol <b>Unduh admin_overrides.json</b> di bawah, lalu simpan ke <code>data/overrides/admin_overrides.json</code>. Untuk mengaktifkan <b>Pembaruan 1-Klik, Sinkronisasi Repo <code>astra-vega</code>, &amp; Unggah GitHub</b>, jalankan <code>BUKA_VEGA_WEB.bat</code> di komputer lokal (<code>http://127.0.0.1:8095</code>).
         </div>
       </div>
     `;
@@ -914,37 +1097,38 @@ function renderLocalControlSection() {
   const job = st.job || {};
   const running = Boolean(job.running);
   const repoBadge = st.repo_exists && st.repo_is_git
-    ? `<span class="badge badge-green">✓ Repo Git Siap (branch: ${escapeHtml(st.git_branch || "main")})</span>`
+    ? `<span class="badge badge-green">${iconSvg("check", 13)} Repo Git Siap (branch: ${escapeHtml(st.git_branch || "main")})</span>`
     : st.repo_exists
-    ? `<span class="badge badge-gold">⚠️ Folder ditemukan, tetapi belum memiliki .git</span>`
-    : `<span class="badge badge-slate">ℹ️ Folder belum diisi / belum di-clone</span>`;
+    ? `<span class="badge badge-gold">${iconSvg("alert", 13)} Folder ditemukan, tetapi belum memiliki .git</span>`
+    : `<span class="badge badge-slate">${iconSvg("info", 13)} Folder belum diisi / belum di-clone</span>`;
 
   const jobBadgeText = running
-    ? `⏳ Berjalan: ${job.step || "proses"}`
+    ? `Berjalan: ${job.step || "proses"}`
     : job.exit_code === 0
-    ? "✓ Selesai (exit=0)"
+    ? "Selesai (exit=0)"
     : job.exit_code !== null && job.exit_code !== undefined
-    ? `⚠️ Berhenti (exit=${job.exit_code})`
+    ? `Berhenti (exit=${job.exit_code})`
     : "Siap";
 
   return `
     <div class="card local-ctrl-card">
       <div class="card-title">
-        <span>🚀 Pusat Kontrol 1-Klik Update &amp; Publish GitHub</span>
-        <span class="badge badge-green">🟢 Local Control Server Aktif (127.0.0.1:${escapeHtml(st.port)})</span>
+        <span class="card-title-text">${iconSvg("refresh", 16)} Pusat Kontrol Pembaruan &amp; Publikasi GitHub</span>
+        <span class="badge badge-green">Local Control Server Aktif (127.0.0.1:${escapeHtml(st.port)})</span>
       </div>
-      <div style="font-size:12px;color:#475569;margin-bottom:8px;">
+      <div style="font-size:12.5px;color:var(--astra-text-muted);margin-bottom:8px;">
         Konfigurasi folder repo lokal <code>astra-vega</code> disimpan pribadi di <code>data/raw/local_sync_config.json</code> (ter-<code>.gitignore</code>).
       </div>
       <div class="local-repo-row">
-        <input id="input-local-repo" class="input" type="text" placeholder="Contoh: C:\\Users\\USER\\Documents\\GitHub\\astra-vega" value="${escapeHtml(lc.repoInput || st.repo_path || "")}" />
+        <label class="sr-only" for="input-local-repo">Lokasi folder repositori lokal astra-vega</label>
+        <input id="input-local-repo" class="input" type="text" aria-label="Lokasi folder repositori lokal astra-vega" placeholder="Contoh: C:\\Users\\USER\\Documents\\GitHub\\astra-vega" value="${escapeHtml(lc.repoInput || st.repo_path || "")}" />
         <button class="btn btn-sm btn-primary" id="btn-save-local-repo" type="button" ${running ? "disabled" : ""}>Simpan Folder Repo</button>
         ${repoBadge}
       </div>
       <div class="local-opts-row">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="chk-local-quick" ${lc.quickOnly ? "checked" : ""} ${running ? "disabled" : ""} />
-          <span>Quick Rebuild saja (tanpa harvest ulang SINTA &amp; OpenAlex)</span>
+          <span>Bangun Ulang Cepat saja (tanpa tarik ulang SINTA &amp; OpenAlex)</span>
         </label>
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="chk-local-fresh" ${lc.freshSinta ? "checked" : ""} ${running || lc.quickOnly ? "disabled" : ""} />
@@ -952,14 +1136,14 @@ function renderLocalControlSection() {
         </label>
       </div>
       <div class="local-actions-row">
-        <button class="btn btn-sm btn-primary" id="btn-local-save-overrides" type="button" ${running ? "disabled" : ""}>💾 Simpan Permanen &amp; Rebuild Cepat</button>
-        <button class="btn btn-sm btn-gold" id="btn-local-run-update" type="button" ${running ? "disabled" : ""}>⚡ 1-Klik Update Semua Data (SINTA + LP2M + OpenAlex + LYRA) &amp; Sync Repo</button>
-        <button class="btn btn-sm btn-success" id="btn-local-open-push" type="button" ${running || !st.repo_exists || !st.repo_is_git ? "disabled" : ""}>☁️ Commit &amp; Push ke GitHub</button>
-        <span class="badge badge-slate" id="local-job-badge">${escapeHtml(jobBadgeText)}</span>
+        <button class="btn btn-sm btn-primary" id="btn-local-save-overrides" type="button" ${running ? "disabled" : ""}>${iconSvg("save", 14)} Simpan Permanen &amp; Bangun Ulang Cepat</button>
+        <button class="btn btn-sm btn-gold" id="btn-local-run-update" type="button" ${running ? "disabled" : ""}>${iconSvg("refresh", 14)} Perbarui Semua Data (SINTA + LP2M + OpenAlex + LYRA) &amp; Sinkronkan Repo</button>
+        <button class="btn btn-sm btn-success" id="btn-local-open-push" type="button" ${running || !st.repo_exists || !st.repo_is_git ? "disabled" : ""}>${iconSvg("cloud", 14)} Commit &amp; Push ke GitHub</button>
+        <span class="badge badge-slate" id="local-job-badge" aria-live="polite">${escapeHtml(jobBadgeText)}</span>
       </div>
       ${
         lc.logs.length || running
-          ? `<pre class="local-log-box" id="local-log-box">${escapeHtml(lc.logs.join("\n") || "Memulai job lokal...")}</pre>`
+          ? `<pre class="local-log-box" id="local-log-box">${escapeHtml(lc.logs.join("\n") || "Memulai tugas lokal...")}</pre>`
           : ""
       }
     </div>
@@ -977,23 +1161,25 @@ function renderAdminReviewModalBody(item, idx, initialStatus = "approved") {
   return `
     <div class="admin-review-summary">
       <div><b>Judul:</b> ${escapeHtml(item.judul_publikasi || "-")}</div>
-      <div style="margin-top:4px;"><b>Pengusul:</b> ${escapeHtml(authorLabel)} (${escapeHtml(item.fakultas_penulis_1 || "-")}) • <span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span></div>
+      <div style="margin-top:4px;"><b>Pengusul:</b> ${escapeHtml(authorLabel)} (${escapeHtml(item.fakultas_penulis_1 || "-")}) · <span class="badge ${isReimb ? "badge-gold" : "badge-blue"}">${escapeHtml(item.sifat_pendataan)}</span></div>
       ${
         isReimb
-          ? `<div style="margin-top:4px;font-size:12px;color:#334155;"><b>Rekening:</b> ${escapeHtml(kr.rekening_bank || "-")} — <code>${escapeHtml(kr.rekening_nomor || "-")}</code> a.n. ${escapeHtml(kr.rekening_nama || "-")} (${escapeHtml(kr.rekening_kantor_cabang || "-")}) • ST: ${escapeHtml(kr.tanggal_surat_tugas || "-")}</div>`
-          : `<div style="margin-top:4px;font-size:12px;color:#0369a1;">ℹ️ Item pelaporan biasa / rekognisi: Nominal disetujui dikunci otomatis ke <b>Rp 0</b>.</div>`
+          ? `<div style="margin-top:4px;font-size:12.5px;color:var(--astra-text-secondary);"><b>Rekening:</b> ${escapeHtml(kr.rekening_bank || "-")} — <code>${escapeHtml(kr.rekening_nomor || "-")}</code> a.n. ${escapeHtml(kr.rekening_nama || "-")} (${escapeHtml(kr.rekening_kantor_cabang || "-")}) · ST: ${escapeHtml(kr.tanggal_surat_tugas || "-")}</div>`
+          : `<div style="margin-top:4px;font-size:12.5px;color:var(--astra-info-text);">Item pelaporan biasa / rekognisi: Nominal disetujui dikunci otomatis ke <b>Rp0</b>.</div>`
       }
     </div>
-    <div id="admin-rev-error" class="alert-box err hidden"></div>
-    <form id="form-admin-review" data-admin-review-idx="${idx}" data-is-reimb="${isReimb ? "1" : "0"}" data-is-disc="${isDisc ? "1" : "0"}">
+    <div id="admin-rev-error" class="alert-box err hidden" role="alert" aria-live="assertive"></div>
+    <form id="form-admin-review" data-admin-review-idx="${idx}" data-is-reimb="${isReimb ? "1" : "0"}" data-is-disc="${isDisc ? "1" : "0"}" novalidate>
       <div class="form-grid">
         <div class="form-field full">
-          <label>Keputusan Verifikasi LP2M *</label>
-          <div class="wizard-radio-row">
-            <label><input type="radio" name="admin-rev-status" value="approved" ${chosenStatus === "approved" ? "checked" : ""} /> ✅ Setujui</label>
-            <label><input type="radio" name="admin-rev-status" value="revision_requested" ${chosenStatus === "revision_requested" ? "checked" : ""} /> ↩️ Perlu Revisi</label>
-            <label><input type="radio" name="admin-rev-status" value="rejected" ${chosenStatus === "rejected" ? "checked" : ""} /> ❌ Tolak</label>
-          </div>
+          <fieldset class="wizard-fieldset">
+            <legend class="wizard-legend">Keputusan Verifikasi LP2M *</legend>
+            <div class="wizard-radio-row">
+              <label><input type="radio" name="admin-rev-status" value="approved" ${chosenStatus === "approved" ? "checked" : ""} /> Setujui</label>
+              <label><input type="radio" name="admin-rev-status" value="revision_requested" ${chosenStatus === "revision_requested" ? "checked" : ""} /> Perlu Revisi</label>
+              <label><input type="radio" name="admin-rev-status" value="rejected" ${chosenStatus === "rejected" ? "checked" : ""} /> Tolak</label>
+            </div>
+          </fieldset>
         </div>
         <div class="form-field ${isReimb && chosenStatus === "approved" ? "" : "hidden"}" id="admin-rev-amount-wrap">
           <label for="admin-rev-amount">Nominal Disetujui (Rp) *</label>
@@ -1004,12 +1190,12 @@ function renderAdminReviewModalBody(item, idx, initialStatus = "approved") {
           <input id="admin-rev-reviewer" class="input" type="text" required value="${escapeHtml(rev.reviewer_name || "Admin LP2M")}" />
         </div>
         <div class="form-field full">
-          <label for="admin-rev-notes">Catatan Verifikator LP2M <span id="admin-rev-notes-req" style="color:#b91c1c;">${chosenStatus === "approved" ? "(Opsional)" : "* (Wajib untuk Revisi / Tolak)"}</span></label>
+          <label for="admin-rev-notes">Catatan Verifikator LP2M <span id="admin-rev-notes-req" style="color:var(--astra-danger-text);">${chosenStatus === "approved" ? "(Opsional)" : "* (Wajib untuk Revisi / Tolak)"}</span></label>
           <textarea id="admin-rev-notes" class="input" rows="3" placeholder="Tuliskan catatan verifikasi, perbaikan dokumen, atau alasan keputusan...">${escapeHtml(rev.reviewer_notes || "")}</textarea>
         </div>
       </div>
       <div class="admin-disc-override-box ${isDisc && chosenStatus === "approved" ? "" : "hidden"}" id="admin-rev-disc-box">
-        <div style="font-weight:800;margin-bottom:6px;">⚠️ PERINGATAN KERAS: Jurnal Berstatus SCOPUS DISCONTINUED</div>
+        <div style="font-weight:800;margin-bottom:6px;">${iconSvg("alert", 15)} PERINGATAN KERAS: Jurnal Berstatus SCOPUS DISCONTINUED</div>
         <div style="margin-bottom:8px;">Audit LYRA mendeteksi jurnal ini berstatus <b>Scopus Discontinued</b>. Persetujuan memerlukan konfirmasi sadar &amp; alasan pengecualian tertulis untuk jejak audit LP2M &amp; Keuangan.</div>
         <label style="display:flex;align-items:flex-start;gap:7px;font-weight:700;cursor:pointer;margin-bottom:8px;">
           <input type="checkbox" id="admin-rev-disc-ack" ${rev.discontinued_override_reason ? "checked" : ""} />
@@ -1020,7 +1206,7 @@ function renderAdminReviewModalBody(item, idx, initialStatus = "approved") {
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button type="button" class="btn btn-sm" id="btn-cancel-admin-review">Batal</button>
-        <button type="submit" class="btn btn-sm btn-primary">💾 Simpan Keputusan Verifikasi</button>
+        <button type="submit" class="btn btn-sm btn-primary">${iconSvg("save", 14)} Simpan Keputusan Verifikasi</button>
       </div>
     </form>
   `;
@@ -1050,8 +1236,8 @@ function renderAdminPanelPage() {
   if (!auth.isAdmin()) {
     return `
       <div class="card">
-        <div class="card-title">🛠️ Panel Admin LP2M</div>
-        <div class="alert-box err">Akses dibatasi khusus akun <b>Admin LP2M</b> (<code>admin_lp2m</code>).</div>
+        <div class="card-title"><span class="card-title-text">${iconSvg("settings", 16)} Panel Admin LP2M</span></div>
+        <div class="alert-box err" role="alert">Akses dibatasi khusus akun <b>Admin LP2M</b> (<code>admin_lp2m</code>).</div>
       </div>
     `;
   }
@@ -1062,32 +1248,32 @@ function renderAdminPanelPage() {
     ${renderLocalControlSection()}
     <div class="card" style="margin-bottom:14px;">
       <div class="card-title">
-        <span>🛠️ Panel Admin LP2M — Manajemen Status Dosen, Pengajuan &amp; PDDikti</span>
+        <span class="card-title-text">${iconSvg("settings", 16)} Panel Admin LP2M — Manajemen Status Dosen, Pengajuan &amp; PDDikti</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-sm btn-primary" id="btn-export-admin-overrides">💾 Unduh admin_overrides.json</button>
-          <button class="btn btn-sm btn-danger" id="btn-reset-admin-draft">↩ Reset Draft Admin</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-export-admin-overrides">${iconSvg("save", 14)} Unduh admin_overrides.json</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-reset-admin-draft">${iconSvg("reset", 14)} Reset Draf Admin</button>
         </div>
       </div>
       <div class="charts-two-col" style="margin-bottom:8px;">
         <div class="card" style="padding:12px;">
-          <div style="font-weight:700;margin-bottom:6px;">📥 Gabung Pengajuan Update Dosen (.json)</div>
+          <label for="input-admin-submission" style="font-weight:700;display:block;margin-bottom:6px;">${iconSvg("upload", 14)} Gabung Pengajuan Pembaruan Dosen (.json)</label>
           <input type="file" id="input-admin-submission" accept=".json,application/json" class="input" />
         </div>
         <div class="card" style="padding:12px;">
-          <div style="font-weight:700;margin-bottom:6px;">📥 Impor Ekspor PDDikti / Neo Feeder (.csv / .json)</div>
+          <label for="input-admin-pddikti" style="font-weight:700;display:block;margin-bottom:6px;">${iconSvg("upload", 14)} Impor Ekspor PDDikti / Neo Feeder (.csv / .json)</label>
           <input type="file" id="input-admin-pddikti" accept=".csv,.json,text/csv,application/json" class="input" />
         </div>
       </div>
-      <div style="font-size:12px;color:#475569;">
-        Setelah selesai mengedit, klik <b>💾 Unduh admin_overrides.json</b> lalu simpan ke <code>data/overrides/admin_overrides.json</code> dan jalankan <code>UPDATE_DATA_VEGA.bat</code> agar permanen di GitHub Pages.
+      <div style="font-size:12.5px;color:var(--astra-text-muted);">
+        Setelah selesai menyunting, pilih <b>Unduh admin_overrides.json</b> lalu simpan ke <code>data/overrides/admin_overrides.json</code> dan jalankan <code>UPDATE_DATA_VEGA.bat</code> agar permanen di GitHub Pages.
       </div>
-      ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}">${escapeHtml(fb.message)}</div>` : ""}
+      ${fb ? `<div class="alert-box ${fb.ok ? "ok" : "err"}" role="${fb.ok ? "status" : "alert"}" aria-live="${fb.ok ? "polite" : "assertive"}">${escapeHtml(fb.message)}</div>` : ""}
     </div>
 
     ${renderAdminReimburseQueueCard(state.adminReimburseQueue, state.adminReimburseFeedback, state.adminReimburseFilter)}
 
     <div class="card">
-      <div class="card-title">📋 Daftar Cepat Status Keaktifan &amp; Pendidikan (${list.length} Dosen)</div>
+      <div class="card-title"><span class="card-title-text">${iconSvg("clipboard", 16)} Daftar Cepat Status Keaktifan &amp; Pendidikan (${list.length} Dosen)</span></div>
       <div class="table-wrap">
         <table class="vega-table">
           <thead><tr><th>Nama &amp; Gelar</th><th>Prodi</th><th>NIDN</th><th>Status Keaktifan</th><th>Pendidikan</th><th>Sumber Status</th><th>Aksi</th></tr></thead>
@@ -1100,18 +1286,18 @@ function renderAdminPanelPage() {
                 <td>${escapeHtml(a.prodi)}</td>
                 <td>${escapeHtml(a.nidn || "-")}</td>
                 <td>
-                  <select class="select" data-admin-status="${escapeHtml(a.key)}" style="min-width:130px;padding:4px 6px;">
+                  <select class="select" data-admin-status="${escapeHtml(a.key)}" aria-label="Status keaktifan ${escapeHtml(a.display_name || a.name)}" style="min-width:130px;padding:4px 6px;">
                     ${statuses.map((s) => `<option value="${escapeHtml(s)}" ${(a.status_dosen || (a.active ? "Aktif" : "Tidak Aktif")) === s ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
                   </select>
                 </td>
                 <td>
-                  <select class="select" data-admin-pend="${escapeHtml(a.key)}" style="min-width:75px;padding:4px 6px;">
+                  <select class="select" data-admin-pend="${escapeHtml(a.key)}" aria-label="Pendidikan terakhir ${escapeHtml(a.display_name || a.name)}" style="min-width:75px;padding:4px 6px;">
                     <option value="S2" ${a.pendidikan === "S2" ? "selected" : ""}>S2</option>
                     <option value="S3" ${a.pendidikan === "S3" ? "selected" : ""}>S3</option>
                   </select>
                 </td>
                 <td><span class="badge badge-slate">${escapeHtml(a.status_source || "Master LP2M")}</span></td>
-                <td><button class="btn btn-sm" data-open-author="${escapeHtml(a.key)}">Edit Detail →</button></td>
+                <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(a.key)}">Sunting Detail →</button></td>
               </tr>`
               )
               .join("")}
@@ -1138,16 +1324,16 @@ function renderAuthBar() {
   }
   if (!host) return;
   if (!auth.isAuthenticated()) {
-    host.innerHTML = `<button class="btn btn-primary btn-sm" id="btn-open-login">🔐 Login Dosen / Admin</button>`;
+    host.innerHTML = `<button type="button" class="btn btn-primary btn-sm" id="btn-open-login">${iconSvg("lock", 14)} Login Dosen / Admin</button>`;
     return;
   }
   const sess = auth.getSession();
   const matched = matchSessionToAuthor(sess, state.authorsIndex);
   host.innerHTML = `
-    <span class="badge ${auth.isAdmin() ? "badge-gold" : "badge-green"}">✓ ${escapeHtml(sess.name)}</span>
-    ${matched ? `<button class="btn btn-gold btn-sm" id="btn-my-profile" data-open-author="${escapeHtml(matched.key)}">👤 Profil Saya</button>` : ""}
-    ${auth.isAdmin() ? `<a class="btn btn-gold btn-sm" href="#/admin">🛠️ Panel Admin</a>` : ""}
-    <button class="btn btn-sm" id="btn-logout">Keluar</button>
+    <span class="badge ${auth.isAdmin() ? "badge-gold" : "badge-green"}">${iconSvg("check", 13)} ${escapeHtml(sess.name)}</span>
+    ${matched ? `<button type="button" class="btn btn-gold btn-sm" id="btn-my-profile" data-open-author="${escapeHtml(matched.key)}">${iconSvg("user", 14)} Profil Saya</button>` : ""}
+    ${auth.isAdmin() ? `<a class="btn btn-gold btn-sm" href="#/admin">${iconSvg("settings", 14)} Panel Admin</a>` : ""}
+    <button type="button" class="btn btn-sm" id="btn-logout">Keluar</button>
   `;
 }
 
@@ -1340,7 +1526,7 @@ async function renderApp({ preserveFocusId = null } = {}) {
 
   try {
     if (state.route.page === "authors") {
-      crumbEl.textContent = "All Authors — Direktori Verifikasi Dosen ITB Asia Malang";
+      crumbEl.textContent = "Direktori Dosen — Verifikasi Kinerja Peneliti ITB Asia Malang";
       viewEl.innerHTML = renderAllAuthorsPage();
       if (auth.isAuthenticated() && !auth.isAdmin()) {
         const matched = matchSessionToAuthor(auth.getSession(), applyAdminDraftToIndex(state.authorsIndex));
@@ -1355,10 +1541,10 @@ async function renderApp({ preserveFocusId = null } = {}) {
         }
       }
     } else if (state.route.page === "dashboard") {
-      crumbEl.textContent = "Dashboard Akademik Kampus";
+      crumbEl.textContent = "Dasbor Akademik Kampus";
       viewEl.innerHTML = renderCampusDashboardPage();
     } else if (state.route.page === "deep-search") {
-      crumbEl.textContent = "Deep Search Publikasi & Sitasi per Tahun";
+      crumbEl.textContent = "Pencarian Publikasi & Sitasi per Tahun";
       if (!state.publicationsSearch) {
         viewEl.innerHTML = `<div class="card empty-mini">Memuat indeks pencarian global publikasi...</div>`;
       }
@@ -1378,7 +1564,7 @@ async function renderApp({ preserveFocusId = null } = {}) {
         viewEl.innerHTML = renderDiscontinuedPage(rows, true);
       }
     } else if (state.route.page === "pengajuan") {
-      crumbEl.textContent = "Wizard Pengajuan Reimburse & Lapor Karya";
+      crumbEl.textContent = "Formulir Pengajuan Reimburse & Lapor Karya";
       if (!auth.isAuthenticated()) {
         viewEl.innerHTML = renderPengajuanGateCard();
       } else {
@@ -1395,6 +1581,7 @@ async function renderApp({ preserveFocusId = null } = {}) {
           savedList,
           feedback: state.pengajuanFeedback,
           lyraStatusMsg: state.pengajuanLyraMsg,
+          fieldErrors: state.pengajuanFieldErrors,
         });
       }
     } else if (state.route.page === "import") {
@@ -1425,15 +1612,18 @@ async function renderApp({ preserveFocusId = null } = {}) {
       });
     }
   } catch (err) {
-    viewEl.innerHTML = `<div class="alert-box err">Gagal memuat tampilan: ${escapeHtml(err.message)}</div>`;
+    viewEl.innerHTML = `<div class="alert-box err" role="alert">Gagal memuat tampilan: ${escapeHtml(err.message)}</div>`;
   }
 
   if (preserveFocusId) {
     const el = document.getElementById(preserveFocusId);
     if (el) {
       el.focus();
+      if (typeof el.scrollIntoView === "function" && el.getAttribute("aria-invalid") === "true") {
+        el.scrollIntoView({ behavior: "auto", block: "center" });
+      }
       const val = el.value || "";
-      if (typeof el.setSelectionRange === "function") {
+      if (typeof el.setSelectionRange === "function" && el.type !== "radio" && el.type !== "checkbox" && el.type !== "number") {
         el.setSelectionRange(val.length, val.length);
       }
     }
@@ -1465,25 +1655,120 @@ async function copyTextSafe(text) {
   }
 }
 
+function clearFieldError(inputEl) {
+  if (!(inputEl instanceof HTMLElement)) return;
+  inputEl.removeAttribute("aria-invalid");
+  const errId = inputEl.getAttribute("aria-describedby");
+  if (errId) {
+    const errEl = document.getElementById(errId);
+    if (errEl) {
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+    }
+  }
+}
+
+function setFieldError(inputId, message) {
+  const el = document.getElementById(inputId);
+  if (!el) return null;
+  el.setAttribute("aria-invalid", "true");
+  const errId = el.getAttribute("aria-describedby");
+  if (errId) {
+    const errEl = document.getElementById(errId);
+    if (errEl) {
+      errEl.textContent = message;
+      errEl.classList.remove("hidden");
+    }
+  }
+  return el;
+}
+
 function bindGlobalEvents() {
   globalThis.addEventListener("hashchange", () => {
+    closeSidebar();
     syncStateFromRoute(parseHashRoute());
     renderApp();
   });
 
   document.getElementById("btn-menu-toggle")?.addEventListener("click", () => {
-    document.getElementById("vega-sidebar")?.classList.toggle("open");
+    const sidebar = document.getElementById("vega-sidebar");
+    if (sidebar?.classList.contains("open")) {
+      closeSidebar({ restoreFocus: true });
+    } else {
+      openSidebar();
+    }
+  });
+
+  document.getElementById("btn-close-sidebar")?.addEventListener("click", () => {
+    closeSidebar({ restoreFocus: true });
+  });
+
+  document.getElementById("sidebar-scrim")?.addEventListener("click", () => {
+    closeSidebar({ restoreFocus: true });
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      if (modalStack.length > 0) {
+        ev.preventDefault();
+        const top = modalStack[modalStack.length - 1];
+        closeModal(top.el, { restoreFocus: true });
+        return;
+      }
+      const openModalEl = MODAL_IDS.map((id) => document.getElementById(id)).find(
+        (el) => el && !el.classList.contains("hidden")
+      );
+      if (openModalEl) {
+        ev.preventDefault();
+        closeModal(openModalEl, { restoreFocus: true });
+        return;
+      }
+      if (document.getElementById("vega-sidebar")?.classList.contains("open")) {
+        ev.preventDefault();
+        closeSidebar({ restoreFocus: true });
+      }
+      return;
+    }
+
+    if (ev.key === "Tab" && modalStack.length > 0) {
+      const topModal = modalStack[modalStack.length - 1]?.el;
+      if (!topModal || topModal.classList.contains("hidden")) return;
+      const focusables = getFocusableElements(topModal);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (ev.shiftKey && (document.activeElement === first || !topModal.contains(document.activeElement))) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && (document.activeElement === last || !topModal.contains(document.activeElement))) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
   });
 
   document.addEventListener("click", async (ev) => {
     const t = ev.target;
     if (!(t instanceof Element)) return;
 
+    if (t.closest("#btn-confirm-accept")) {
+      resolveConfirmDialog(true);
+      return;
+    }
+    if (t.closest("#btn-confirm-cancel") || t.closest("#btn-close-confirm-modal") || t.id === "confirm-modal") {
+      resolveConfirmDialog(false);
+      return;
+    }
+
+    if (t.closest(".nav-link") && document.getElementById("vega-sidebar")?.classList.contains("open")) {
+      closeSidebar();
+    }
+
     const openAuth = t.closest("[data-open-author]");
     if (openAuth) {
       const key = openAuth.getAttribute("data-open-author");
       if (key) {
-        document.getElementById("vega-sidebar")?.classList.remove("open");
+        closeSidebar();
         navigate(`#/author/${encodeURIComponent(key)}`);
       }
       return;
@@ -1505,6 +1790,44 @@ function bindGlobalEvents() {
       return;
     }
 
+    if (t.closest("#btn-reset-authors-filter")) {
+      state.filters = { q: "", prodi: "", fakultas: "", jabfung: "", onlyDiscontinued: false, sort: "publications_desc" };
+      announceStatus("Filter direktori dosen direset.");
+      renderApp({ preserveFocusId: "filter-q" });
+      return;
+    }
+
+    if (t.closest("#btn-reset-deep-filter")) {
+      state.deepFilters = { q: "", quality: "", prodi: "", fakultas: "", pubYear: "", citedInYear: "", minCitations: 0, sort: "citations_desc" };
+      state.deepPage = 1;
+      announceStatus("Filter pencarian publikasi direset.");
+      renderApp({ preserveFocusId: "deep-q" });
+      return;
+    }
+
+    if (t.closest("#btn-reset-author-tab-search")) {
+      state.authorTabSearch = "";
+      announceStatus("Filter pencarian publikasi dosen direset.");
+      renderApp({ preserveFocusId: "author-tab-search" });
+      return;
+    }
+
+    if (t.closest("#btn-goto-pengajuan-rec") || t.closest("#btn-goto-pengajuan-rec-empty")) {
+      const idInfo = getCurrentPengajuanIdentity();
+      state.pengajuanDraft = createEmptySubmission("recognition_only", idInfo.authorProfile);
+      state.pengajuanFeedback = null;
+      state.pengajuanFieldErrors = {};
+      state.pengajuanDirty = false;
+      state.pengajuanLyraMsg = null;
+      navigate("#/pengajuan");
+      return;
+    }
+
+    if (t.closest("#btn-wiz-focus-first")) {
+      document.getElementById("wiz-judul")?.focus();
+      return;
+    }
+
     const citeBtn = t.closest("[data-cite-pub]");
     if (citeBtn) {
       const modal = document.getElementById("citation-modal");
@@ -1513,12 +1836,12 @@ function bindGlobalEvents() {
         const pub = JSON.parse(citeBtn.getAttribute("data-cite-pub") || "{}");
         if (modal && body) {
           body.innerHTML = renderCitationModalContent(pub, pub.author_context || null);
-          modal.classList.remove("hidden");
+          openModal(modal, citeBtn);
         }
       } catch (err) {
         if (body && modal) {
           body.innerHTML = `<div class="alert-box err">Gagal memformat sitasi: ${escapeHtml(err.message)}</div>`;
-          modal.classList.remove("hidden");
+          openModal(modal, citeBtn);
         }
       }
       return;
@@ -1532,11 +1855,12 @@ function bindGlobalEvents() {
       if (textEl) {
         const ok = await copyTextSafe(textEl.textContent || "");
         if (ok) {
-          const orig = copyCiteBtn.textContent;
-          copyCiteBtn.textContent = "✓ Tersalin!";
+          const origHtml = copyCiteBtn.innerHTML;
+          copyCiteBtn.textContent = "Tersalin";
           if (toastEl) toastEl.classList.remove("hidden");
+          announceStatus("Format sitasi berhasil disalin ke papan klip.");
           setTimeout(() => {
-            copyCiteBtn.textContent = orig;
+            copyCiteBtn.innerHTML = origHtml;
             if (toastEl) toastEl.classList.add("hidden");
           }, 1800);
         }
@@ -1551,14 +1875,14 @@ function bindGlobalEvents() {
       try {
         const pub = JSON.parse(deepBtn.getAttribute("data-deep-check") || "{}");
         if (modal && body) {
-          modal.classList.remove("hidden");
-          body.innerHTML = `<div class="empty-mini">Menghubungi OpenAlex API secara langsung untuk memverifikasi sitasi per tahun &amp; artikel penyitasi...</div>`;
+          body.innerHTML = `<div class="empty-mini">Menghubungi OpenAlex API secara langsung untuk memverifikasi sitasi per tahun dan artikel penyitasi...</div>`;
+          openModal(modal, deepBtn);
           const detail = await fetchLiveOpenAlexDetail(pub);
           body.innerHTML = renderDeepModalContent(pub, detail);
           renderApp();
         }
       } catch (err) {
-        if (body) body.innerHTML = `<div class="alert-box err">Gagal memuat OpenAlex Live: ${escapeHtml(err.message)}</div>`;
+        if (body) body.innerHTML = `<div class="alert-box err">Gagal memuat OpenAlex Langsung: ${escapeHtml(err.message)}</div>`;
       }
       return;
     }
@@ -1572,9 +1896,9 @@ function bindGlobalEvents() {
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "✏️ Edit Buku";
+        et.textContent = "Edit Buku";
         eb.innerHTML = renderBookModalForm(book ? { ...book, id: bid } : null);
-        em.classList.remove("hidden");
+        openModal(em, editBookBtn, "#ed-book-title");
       }
       return;
     }
@@ -1583,7 +1907,15 @@ function bindGlobalEvents() {
     if (delBookBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const bid = delBookBtn.getAttribute("data-del-book");
       if (bid) {
+        const ok = await openConfirmDialog({
+          title: "Hapus Buku?",
+          message: "Data buku ini akan dihapus dari draf profil lokal dosen. Lanjutkan?",
+          confirmLabel: "Ya, Hapus Buku",
+          triggerEl: delBookBtn,
+        });
+        if (!ok) return;
         deleteBookEdit(state.route.key, bid, auth.isAdmin());
+        announceStatus("Buku dihapus dari draf lokal.");
         renderApp();
       }
       return;
@@ -1598,9 +1930,9 @@ function bindGlobalEvents() {
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "✏️ Edit HKI / IPR";
+        et.textContent = "Edit HKI / IPR";
         eb.innerHTML = renderIprModalForm(ipr ? { ...ipr, id: ipid } : null);
-        em.classList.remove("hidden");
+        openModal(em, editIprBtn, "#ed-ipr-title");
       }
       return;
     }
@@ -1609,61 +1941,96 @@ function bindGlobalEvents() {
     if (delIprBtn && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const ipid = delIprBtn.getAttribute("data-del-ipr");
       if (ipid) {
+        const ok = await openConfirmDialog({
+          title: "Hapus HKI / IPR?",
+          message: "Data HKI ini akan dihapus dari draf profil lokal dosen. Lanjutkan?",
+          confirmLabel: "Ya, Hapus HKI",
+          triggerEl: delIprBtn,
+        });
+        if (!ok) return;
         deleteIprEdit(state.route.key, ipid, auth.isAdmin());
+        announceStatus("HKI dihapus dari draf lokal.");
         renderApp();
       }
       return;
     }
 
-    if (t.id === "btn-back-authors") {
-      navigate("#/authors");
-    } else if (t.id === "btn-close-editor-modal" || t.id === "editor-modal") {
-      document.getElementById("editor-modal")?.classList.add("hidden");
-    } else if (t.id === "btn-add-book" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
+    const addBookTrig = t.closest("#btn-add-book, [data-action-add-book]");
+    if (addBookTrig && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "➕ Tambah Buku";
+        et.textContent = "Tambah Buku";
         eb.innerHTML = renderBookModalForm(null);
-        em.classList.remove("hidden");
+        openModal(em, addBookTrig, "#ed-book-title");
       }
-    } else if (t.id === "btn-add-ipr" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
+      return;
+    }
+
+    const addIprTrig = t.closest("#btn-add-ipr, [data-action-add-ipr]");
+    if (addIprTrig && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "➕ Tambah HKI / IPR";
+        et.textContent = "Tambah HKI / IPR";
         eb.innerHTML = renderIprModalForm(null);
-        em.classList.remove("hidden");
+        openModal(em, addIprTrig, "#ed-ipr-title");
       }
-    } else if (t.id === "btn-edit-profile" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
+      return;
+    }
+
+    if (t.closest("#btn-back-authors")) {
+      navigate("#/authors");
+    } else if (t.closest("#btn-close-editor-modal") || t.id === "editor-modal") {
+      closeModal("editor-modal", { restoreFocus: true });
+    } else if (t.closest("#btn-edit-profile") && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
+      const trig = t.closest("#btn-edit-profile");
       const { data } = await loadAuthorProfile(state.route.key);
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "✏️ Edit Identitas Akademik";
+        et.textContent = "Edit Identitas Akademik";
         eb.innerHTML = renderProfileModalForm(data.profile, auth.isAdmin());
-        em.classList.remove("hidden");
+        openModal(em, trig, "#ed-prof-disp");
       }
-    } else if (t.id === "btn-download-submission" && state.route.key) {
+    } else if (t.closest("#btn-download-submission") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
       const sub = buildLecturerUpdateSubmission(state.route.key, data.profile);
       triggerDownload(JSON.stringify(sub, null, 2), "application/json;charset=utf-8;", `VEGA_Pengajuan_Update_${state.route.key}.json`);
-    } else if (t.id === "btn-reset-local-edits" && state.route.key) {
+    } else if (t.closest("#btn-reset-local-edits") && state.route.key) {
+      const trig = t.closest("#btn-reset-local-edits");
+      const ok = await openConfirmDialog({
+        title: "Reset Draf Lokal Dosen?",
+        message: "Semua perubahan buku, HKI, dan profil lokal yang belum diajukan akan dihapus.",
+        confirmLabel: "Ya, Reset Draf",
+        triggerEl: trig,
+      });
+      if (!ok) return;
       clearLecturerEdits(state.route.key);
+      announceStatus("Draf lokal dosen direset.");
       renderApp();
-    } else if (t.id === "btn-reset-admin-draft" && auth.isAdmin()) {
+    } else if (t.closest("#btn-reset-admin-draft") && auth.isAdmin()) {
+      const trig = t.closest("#btn-reset-admin-draft");
+      const ok = await openConfirmDialog({
+        title: "Reset Draf Admin LP2M?",
+        message: "Semua perubahan overrides Admin LP2M yang belum disimpan akan dibersihkan.",
+        confirmLabel: "Ya, Reset Draf Admin",
+        triggerEl: trig,
+      });
+      if (!ok) return;
       clearAdminDraft();
-      state.adminFeedback = { ok: true, message: "✓ Draft lokal Admin LP2M berhasil direset." };
+      state.adminFeedback = { ok: true, message: "Draf lokal Admin LP2M berhasil direset." };
+      announceStatus("Draf lokal Admin LP2M berhasil direset.");
       renderApp();
-    } else if (t.id === "btn-export-admin-overrides" && auth.isAdmin()) {
+    } else if (t.closest("#btn-export-admin-overrides") && auth.isAdmin()) {
       let baseOv = { authors: {} };
       try { baseOv = await fetchJson("data/admin_overrides.json"); } catch { /* ignore */ }
       const mergedOv = buildMergedAdminOverrides(baseOv);
       triggerDownload(JSON.stringify(mergedOv, null, 2), "application/json;charset=utf-8;", "admin_overrides.json");
-    } else if (t.id === "btn-save-local-repo" && auth.isAdmin()) {
+    } else if (t.closest("#btn-save-local-repo") && auth.isAdmin()) {
       const repoVal = document.getElementById("input-local-repo")?.value ?? state.localControl.repoInput;
       state.localControl.repoInput = String(repoVal || "").trim();
       const res = await postLocalApi("/api/local/config", { repo_path: state.localControl.repoInput });
@@ -1672,14 +2039,14 @@ function bindGlobalEvents() {
         state.adminFeedback = {
           ok: true,
           message: res.data.repo_path
-            ? `✓ Path repo lokal tersimpan (${res.data.repo_is_git ? `Git siap, branch ${res.data.git_branch || "main"}` : "belum memiliki .git"}).`
-            : "✓ Path repo lokal dikosongkan.",
+            ? `Path repo lokal tersimpan (${res.data.repo_is_git ? `Git siap, branch ${res.data.git_branch || "main"}` : "belum memiliki .git"}).`
+            : "Path repo lokal dikosongkan.",
         };
       } else {
         state.adminFeedback = { ok: false, message: res.data.error || "Gagal menyimpan path repo." };
       }
       renderApp();
-    } else if (t.id === "btn-local-save-overrides" && auth.isAdmin()) {
+    } else if (t.closest("#btn-local-save-overrides") && auth.isAdmin()) {
       let baseOv = { authors: {} };
       try { baseOv = await fetchJson("data/admin_overrides.json"); } catch { /* ignore */ }
       const mergedOv = buildMergedAdminOverrides(baseOv);
@@ -1687,13 +2054,13 @@ function bindGlobalEvents() {
       if (res.ok) {
         state.localControl.logs = [];
         if (state.localControl.status) state.localControl.status.job = res.data.job;
-        state.adminFeedback = { ok: true, message: "⏳ Menyimpan admin_overrides.json & menjalankan rebuild cepat..." };
+        state.adminFeedback = { ok: true, message: "Menyimpan admin_overrides.json dan menjalankan rebuild cepat..." };
         startLocalLogPolling();
       } else {
         state.adminFeedback = { ok: false, message: res.data.error || "Gagal menyimpan overrides ke server lokal." };
       }
       renderApp();
-    } else if (t.id === "btn-local-run-update" && auth.isAdmin()) {
+    } else if (t.closest("#btn-local-run-update") && auth.isAdmin()) {
       const mode = state.localControl.quickOnly ? "quick" : "full";
       const res = await postLocalApi("/api/local/run-update", {
         mode,
@@ -1705,21 +2072,22 @@ function bindGlobalEvents() {
         state.adminFeedback = {
           ok: true,
           message: mode === "full"
-            ? "⏳ Menjalankan update lengkap (SINTA + OpenAlex + Build + Package + Verify + Sync)..."
-            : "⏳ Menjalankan quick rebuild & sync ke repo...",
+            ? "Menjalankan pembaruan lengkap (SINTA + OpenAlex + Build + Package + Verify + Sync)..."
+            : "Menjalankan rebuild cepat dan sinkronisasi ke repo...",
         };
         startLocalLogPolling();
       } else {
         state.adminFeedback = { ok: false, message: res.data.error || "Gagal memulai proses update." };
       }
       renderApp();
-    } else if (t.id === "btn-local-open-push" && auth.isAdmin()) {
+    } else if (t.closest("#btn-local-open-push") && auth.isAdmin()) {
+      const trig = t.closest("#btn-local-open-push");
       const st = state.localControl.status || {};
       const em = document.getElementById("editor-modal");
       const eb = document.getElementById("editor-modal-body");
       const et = document.getElementById("editor-modal-title");
       if (em && eb && et) {
-        et.textContent = "☁️ Konfirmasi Commit & Push ke GitHub";
+        et.textContent = "Konfirmasi Commit dan Push ke GitHub";
         eb.innerHTML = `
           <form id="form-local-git-push">
             <div class="alert-box warn">
@@ -1727,40 +2095,43 @@ function bindGlobalEvents() {
               <b>${escapeHtml(st.repo_path || "-")}</b> (branch: <code>${escapeHtml(st.git_branch || "main")}</code>).
             </div>
             <div style="margin-bottom:12px;">
-              <label for="local-commit-msg" style="display:block;font-weight:600;margin-bottom:4px;">Commit Message</label>
+              <label for="local-commit-msg" style="display:block;font-weight:600;margin-bottom:4px;">Pesan Commit</label>
               <input id="local-commit-msg" class="input" type="text" required value="Update data VEGA Web" />
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;">
               <button class="btn btn-sm" type="button" id="btn-cancel-git-push">Batal</button>
-              <button class="btn btn-sm btn-success" type="submit">✓ Konfirmasi Commit &amp; Push</button>
+              <button class="btn btn-sm btn-success" type="submit">Konfirmasi Commit dan Push</button>
             </div>
           </form>
         `;
-        em.classList.remove("hidden");
+        openModal(em, trig, "#local-commit-msg");
       }
-    } else if (t.id === "btn-cancel-git-push") {
-      document.getElementById("editor-modal")?.classList.add("hidden");
-    } else if (t.id === "card-goto-disc" || t.id === "dash-goto-disc") {
+    } else if (t.closest("#btn-cancel-git-push")) {
+      closeModal("editor-modal", { restoreFocus: true });
+    } else if (t.closest("#card-goto-disc") || t.closest("#dash-goto-disc")) {
       navigate("#/discontinued");
-    } else if (t.id === "btn-close-deep-modal" || t.id === "deep-modal") {
-      document.getElementById("deep-modal")?.classList.add("hidden");
-    } else if (t.id === "btn-close-citation-modal" || t.id === "citation-modal") {
-      document.getElementById("citation-modal")?.classList.add("hidden");
-    } else if (t.id === "btn-download-bib") {
+    } else if (t.closest("#btn-close-deep-modal") || t.id === "deep-modal") {
+      closeModal("deep-modal", { restoreFocus: true });
+    } else if (t.closest("#btn-close-citation-modal") || t.id === "citation-modal") {
+      closeModal("citation-modal", { restoreFocus: true });
+    } else if (t.closest("#btn-download-bib")) {
+      const btn = t.closest("#btn-download-bib");
       const bibText = document.getElementById("cite-text-bibtex")?.textContent || "";
-      const bibKey = t.getAttribute("data-bib-key") || "citation";
+      const bibKey = btn.getAttribute("data-bib-key") || "citation";
       if (bibText) {
         triggerDownload(bibText + "\n", "application/x-bibtex;charset=utf-8;", `${bibKey}.bib`);
       }
-    } else if (t.id === "btn-workspace-sim") {
-      const key = t.getAttribute("data-key");
+    } else if (t.closest("#btn-workspace-sim")) {
+      const key = t.closest("#btn-workspace-sim").getAttribute("data-key");
       if (key) {
         navigate(`#/author/${encodeURIComponent(key)}?tab=metric&sim=1`);
       }
-    } else if (t.id === "btn-workspace-pengajuan") {
+    } else if (t.closest("#btn-workspace-pengajuan")) {
       const idInfo = getCurrentPengajuanIdentity();
       state.pengajuanDraft = createEmptySubmission("publication_or_ipr", idInfo.authorProfile);
       state.pengajuanFeedback = null;
+      state.pengajuanFieldErrors = {};
+      state.pengajuanDirty = false;
       state.pengajuanLyraMsg = null;
       navigate("#/pengajuan");
     } else if (t.closest("[data-reimburse-pub]")) {
@@ -1771,8 +2142,10 @@ function bindGlobalEvents() {
         state.pengajuanDraft = createEmptySubmission("publication_or_ipr", idInfo.authorProfile, pub);
         state.pengajuanFeedback = {
           ok: true,
-          message: `✓ Data publikasi "${pub.title || ""}" diisi otomatis ke Wizard Reimburse. Lengkapi detail lampiran & rekening di bawah.`,
+          message: `Data publikasi "${pub.title || ""}" diisi otomatis ke Wizard Reimburse. Lengkapi detail lampiran dan rekening di bawah.`,
         };
+        state.pengajuanFieldErrors = {};
+        state.pengajuanDirty = true;
         state.pengajuanLyraMsg = null;
         navigate("#/pengajuan");
       } catch {
@@ -1781,15 +2154,29 @@ function bindGlobalEvents() {
     } else if (t.closest("[data-wiz-track]")) {
       const trackBtn = t.closest("[data-wiz-track]");
       const newTrack = trackBtn.getAttribute("data-wiz-track");
+      const curTrack = state.pengajuanDraft?.track || "publication_or_ipr";
+      if (newTrack && newTrack !== curTrack && isPengajuanDraftDirty()) {
+        const ok = await openConfirmDialog({
+          title: "Ganti Jalur Pengajuan?",
+          message: "Isian draf yang belum disimpan akan direset apabila berpindah jalur. Lanjutkan?",
+          confirmLabel: "Ya, Ganti Jalur",
+          confirmClass: "btn-primary",
+          triggerEl: trackBtn,
+        });
+        if (!ok) return;
+      }
       const idInfo = getCurrentPengajuanIdentity();
       state.pengajuanDraft = createEmptySubmission(newTrack, idInfo.authorProfile);
       state.pengajuanFeedback = null;
+      state.pengajuanFieldErrors = {};
+      state.pengajuanDirty = false;
       state.pengajuanLyraMsg = null;
       renderApp();
-    } else if (t.id === "btn-wiz-add-author") {
+    } else if (t.closest("#btn-wiz-add-author")) {
       const cur = syncPengajuanDraftFromDom();
       cur.authors.push({ name: "", affiliation: "Institut Teknologi dan Bisnis Asia Malang" });
       state.pengajuanDraft = cur;
+      state.pengajuanDirty = true;
       renderApp();
     } else if (t.closest("[data-wiz-del-author]")) {
       const idx = Number(t.closest("[data-wiz-del-author]").getAttribute("data-wiz-del-author"));
@@ -1797,9 +2184,10 @@ function bindGlobalEvents() {
       if (cur.authors.length > 1 && idx >= 0 && idx < cur.authors.length) {
         cur.authors.splice(idx, 1);
         state.pengajuanDraft = cur;
+        state.pengajuanDirty = true;
         renderApp();
       }
-    } else if (t.id === "btn-wiz-check-lyra") {
+    } else if (t.closest("#btn-wiz-check-lyra")) {
       const cur = syncPengajuanDraftFromDom();
       const allPubs = await ensurePublicationsSearch();
       const res = await lookupJournalInLyra({
@@ -1819,8 +2207,8 @@ function bindGlobalEvents() {
         state.pengajuanLyraMsg = {
           ok: !res.scopus_discontinued,
           message: res.scopus_discontinued
-            ? `⚠️ Ditemukan di ${res.source}: Status SCOPUS DISCONTINUED.`
-            : `✓ Ditemukan di ${res.source}: ${res.peringkat_jurnal || res.status}.`,
+            ? `Ditemukan di ${res.source}: Status SCOPUS DISCONTINUED.`
+            : `Ditemukan di ${res.source}: ${res.peringkat_jurnal || res.status}.`,
         };
       } else {
         cur.detail.lyra_check = { matched: false, status: "Tidak ditemukan di cache lokal/LYRA", scopus_discontinued: false };
@@ -1830,13 +2218,27 @@ function bindGlobalEvents() {
         };
       }
       state.pengajuanDraft = cur;
+      announceStatus(state.pengajuanLyraMsg.message);
       renderApp();
-    } else if (t.id === "btn-wiz-reset") {
+    } else if (t.closest("#btn-wiz-reset")) {
+      const trig = t.closest("#btn-wiz-reset");
+      if (isPengajuanDraftDirty()) {
+        const ok = await openConfirmDialog({
+          title: "Kosongkan Draf Pengajuan?",
+          message: "Seluruh isian yang belum disimpan pada formulir ini akan dihapus.",
+          confirmLabel: "Ya, Kosongkan",
+          triggerEl: trig,
+        });
+        if (!ok) return;
+      }
       const idInfo = getCurrentPengajuanIdentity();
       const curTrack = state.pengajuanDraft?.track || "publication_or_ipr";
       state.pengajuanDraft = createEmptySubmission(curTrack, idInfo.authorProfile);
       state.pengajuanFeedback = null;
+      state.pengajuanFieldErrors = {};
+      state.pengajuanDirty = false;
       state.pengajuanLyraMsg = null;
+      announceStatus("Formulir pengajuan dikosongkan.");
       renderApp();
     } else if (t.closest("[data-wiz-edit]")) {
       const id = t.closest("[data-wiz-edit]").getAttribute("data-wiz-edit");
@@ -1844,16 +2246,28 @@ function bindGlobalEvents() {
       const found = loadAuthorSubmissions(idInfo.storageKey).find((x) => x.id === id);
       if (found) {
         state.pengajuanDraft = normalizeSubmission(found);
-        state.pengajuanFeedback = { ok: true, message: `✏️ Mengedit pengajuan "${found.judul_publikasi}".` };
+        state.pengajuanFeedback = { ok: true, message: `Mengedit pengajuan "${found.judul_publikasi}".` };
+        state.pengajuanFieldErrors = {};
+        state.pengajuanDirty = false;
         state.pengajuanLyraMsg = null;
         renderApp();
         if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } else if (t.closest("[data-wiz-del]")) {
-      const id = t.closest("[data-wiz-del]").getAttribute("data-wiz-del");
+      const delBtn = t.closest("[data-wiz-del]");
+      const id = delBtn.getAttribute("data-wiz-del");
+      const titleText = delBtn.getAttribute("data-wiz-del-title") || "pengajuan ini";
+      const ok = await openConfirmDialog({
+        title: "Hapus Pengajuan dari Daftar Lokal?",
+        message: `Pengajuan "${titleText}" akan dihapus permanen dari penyimpanan peramban. Tindakan ini tidak dapat dibatalkan.`,
+        confirmLabel: "Ya, Hapus Pengajuan",
+        triggerEl: delBtn,
+      });
+      if (!ok) return;
       const idInfo = getCurrentPengajuanIdentity();
       deleteAuthorSubmission(idInfo.storageKey, id);
-      state.pengajuanFeedback = { ok: true, message: "✓ Pengajuan dihapus dari daftar lokal." };
+      state.pengajuanFeedback = { ok: true, message: "Pengajuan dihapus dari daftar lokal." };
+      announceStatus("Pengajuan dihapus dari daftar lokal.");
       renderApp();
     } else if (t.closest("[data-wiz-print]")) {
       const id = t.closest("[data-wiz-print]").getAttribute("data-wiz-print");
@@ -1865,31 +2279,42 @@ function bindGlobalEvents() {
           `VEGA_Pengajuan_${id}.html`
         );
       }
-    } else if (t.id === "btn-wiz-export-json") {
+    } else if (t.closest("#btn-wiz-export-json")) {
       const idInfo = getCurrentPengajuanIdentity();
       const savedList = loadAuthorSubmissions(idInfo.storageKey);
       const pkg = buildSubmissionExportPackage(idInfo.authorKey, idInfo.authorName, savedList);
       const safeKey = String(idInfo.authorKey || "dosen").replace(/[^a-zA-Z0-9_-]/g, "_");
       triggerDownload(JSON.stringify(pkg, null, 2), "application/json;charset=utf-8;", `reimburse_submission_${safeKey}.json`);
-    } else if (t.id === "btn-wiz-export-xls") {
+    } else if (t.closest("#btn-wiz-export-xls")) {
       const idInfo = getCurrentPengajuanIdentity();
       const savedList = loadAuthorSubmissions(idInfo.storageKey);
       const xml = buildSubmissionsExcelXml(savedList);
       const safeKey = String(idInfo.authorKey || "dosen").replace(/[^a-zA-Z0-9_-]/g, "_");
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_Pengajuan_${safeKey}.xls`);
-    } else if (t.id === "btn-admin-export-reimburse-xls" && auth.isAdmin()) {
+    } else if (t.closest("#btn-admin-export-reimburse-xls") && auth.isAdmin()) {
       const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       const xml = buildSubmissionsExcelXml(state.adminReimburseQueue);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `rekap_keuangan_reimburse_lp2m_${ymd}.xls`);
-    } else if (t.id === "btn-admin-export-decisions-json" && auth.isAdmin()) {
+    } else if (t.closest("#btn-admin-export-decisions-json") && auth.isAdmin()) {
       const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       const payload = exportAdminDecisionsJson(state.adminReimburseQueue);
       triggerDownload(JSON.stringify(payload, null, 2), "application/json;charset=utf-8;", `vega_reimburse_decisions_${ymd}.json`);
-    } else if (t.id === "btn-admin-clear-reimburse-queue" && auth.isAdmin()) {
+    } else if (t.closest("#btn-admin-clear-reimburse-queue") && auth.isAdmin()) {
+      const trig = t.closest("#btn-admin-clear-reimburse-queue");
+      const count = state.adminReimburseQueue.length;
+      if (!count) return;
+      const ok = await openConfirmDialog({
+        title: "Kosongkan Antrean Rekap Admin LP2M?",
+        message: `Seluruh ${count} item pengajuan di antrean rekap Admin akan dihapus dari penyimpanan lokal. Pastikan berkas Excel/JSON sudah diekspor bila masih diperlukan.`,
+        confirmLabel: "Ya, Kosongkan Antrean",
+        triggerEl: trig,
+      });
+      if (!ok) return;
       state.adminReimburseQueue = [];
       state.adminReimburseFilter = "all";
       saveAdminReimburseQueue(state.adminReimburseQueue);
-      state.adminReimburseFeedback = { ok: true, message: "✓ Antrean rekap pengajuan dikosongkan." };
+      state.adminReimburseFeedback = { ok: true, message: "Antrean rekap pengajuan dikosongkan." };
+      announceStatus("Antrean rekap pengajuan Admin dikosongkan.");
       renderApp();
     } else if (t.closest("[data-admin-queue-filter]") && auth.isAdmin()) {
       state.adminReimburseFilter = t.closest("[data-admin-queue-filter]").getAttribute("data-admin-queue-filter") || "all";
@@ -1906,27 +2331,37 @@ function bindGlobalEvents() {
         if (modal && body && title) {
           title.textContent =
             statusChoice === "approved"
-              ? "✅ Setujui Pengajuan — Verifikasi LP2M"
+              ? "Setujui Pengajuan — Verifikasi LP2M"
               : statusChoice === "revision_requested"
-                ? "↩️ Minta Revisi — Verifikasi LP2M"
-                : "❌ Tolak Pengajuan — Verifikasi LP2M";
+                ? "Minta Revisi — Verifikasi LP2M"
+                : "Tolak Pengajuan — Verifikasi LP2M";
           body.innerHTML = renderAdminReviewModalBody(item, idx, statusChoice);
-          modal.classList.remove("hidden");
+          openModal(modal, btn, "#admin-rev-amount");
         }
       }
     } else if (t.closest("[data-admin-del-sub]") && auth.isAdmin()) {
-      const idx = Number(t.closest("[data-admin-del-sub]").getAttribute("data-admin-del-sub"));
+      const delBtn = t.closest("[data-admin-del-sub]");
+      const idx = Number(delBtn.getAttribute("data-admin-del-sub"));
       if (Number.isInteger(idx) && idx >= 0 && idx < state.adminReimburseQueue.length) {
+        const target = state.adminReimburseQueue[idx];
+        const ok = await openConfirmDialog({
+          title: "Hapus Item dari Antrean Admin?",
+          message: `Item "${target?.judul_publikasi || "-"}" akan dihapus dari antrean verifikasi Admin LP2M.`,
+          confirmLabel: "Ya, Hapus Item",
+          triggerEl: delBtn,
+        });
+        if (!ok) return;
         const removed = state.adminReimburseQueue.splice(idx, 1)[0];
         saveAdminReimburseQueue(state.adminReimburseQueue);
         state.adminReimburseFeedback = {
           ok: true,
-          message: `✓ Item "${removed?.judul_publikasi || "-"}" dihapus dari antrean Admin.`,
+          message: `Item "${removed?.judul_publikasi || "-"}" dihapus dari antrean Admin.`,
         };
+        announceStatus("Item dihapus dari antrean Admin.");
         renderApp();
       }
-    } else if (t.id === "btn-close-admin-review-modal" || t.id === "admin-review-modal" || t.id === "btn-cancel-admin-review") {
-      document.getElementById("admin-review-modal")?.classList.add("hidden");
+    } else if (t.closest("#btn-close-admin-review-modal") || t.id === "admin-review-modal" || t.closest("#btn-cancel-admin-review")) {
+      closeModal("admin-review-modal", { restoreFocus: true });
     } else if (t.closest("[data-admin-print-sub]") && auth.isAdmin()) {
       const idx = Number(t.closest("[data-admin-print-sub]").getAttribute("data-admin-print-sub"));
       const item = state.adminReimburseQueue[idx];
@@ -1936,69 +2371,86 @@ function bindGlobalEvents() {
           `VEGA_Admin_Pengajuan_${item.id}.html`
         );
       }
-    } else if (t.id === "btn-workspace-import") {
+    } else if (t.closest("#btn-workspace-import")) {
       navigate("#/import");
-    } else if (t.id === "btn-workspace-export-xls") {
-      const key = t.getAttribute("data-key");
+    } else if (t.closest("#btn-workspace-export-xls")) {
+      const key = t.closest("#btn-workspace-export-xls").getAttribute("data-key");
       if (key) {
         const { data } = await loadAuthorProfile(key);
         const xml = buildAuthorExcelXml(data);
         const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
         triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_${safe}.xls`);
       }
-    } else if (t.id === "btn-deep-prev") {
+    } else if (t.closest("#btn-deep-prev")) {
       state.deepPage = Math.max(1, state.deepPage - 1);
       renderApp();
-    } else if (t.id === "btn-deep-next") {
+    } else if (t.closest("#btn-deep-next")) {
       state.deepPage += 1;
       renderApp();
-    } else if (t.id === "btn-export-deep-xls") {
+    } else if (t.closest("#btn-export-deep-xls")) {
       const allPubs = (await ensurePublicationsSearch()).map(applyLiveCacheToPub);
       const filtered = filterDeepPublications(allPubs, state.deepFilters);
       const xml = buildDeepSearchExcelXml(filtered);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Deep_Search_Publikasi.xls");
-    } else if (t.id === "btn-open-login" || t.id === "btn-open-login-from-import" || t.id === "btn-open-login-from-disc" || t.id === "btn-open-login-from-pengajuan") {
-      document.getElementById("login-modal")?.classList.remove("hidden");
+    } else if (
+      t.closest("#btn-open-login") ||
+      t.closest("#btn-open-login-from-import") ||
+      t.closest("#btn-open-login-from-disc") ||
+      t.closest("#btn-open-login-from-pengajuan")
+    ) {
+      const trig = t.closest("#btn-open-login, #btn-open-login-from-import, #btn-open-login-from-disc, #btn-open-login-from-pengajuan");
       document.getElementById("login-error")?.classList.add("hidden");
-      document.getElementById("login-nuptk")?.focus();
-    } else if (t.id === "btn-close-login" || t.id === "login-modal") {
-      document.getElementById("login-modal")?.classList.add("hidden");
-    } else if (t.id === "btn-logout") {
+      clearFieldError(document.getElementById("login-nuptk"));
+      clearFieldError(document.getElementById("login-password"));
+      openModal("login-modal", trig, "#login-nuptk");
+    } else if (t.closest("#btn-close-login") || t.id === "login-modal") {
+      closeModal("login-modal", { restoreFocus: true });
+    } else if (t.closest("#btn-logout")) {
       auth.logout();
+      announceStatus("Anda telah keluar dari sesi VEGA Web.");
       renderApp();
-    } else if (t.id === "btn-toggle-sim") {
+    } else if (t.closest("#btn-toggle-sim")) {
       state.simMode = !state.simMode;
       renderApp();
-    } else if (t.id === "btn-reset-sim") {
+    } else if (t.closest("#btn-reset-sim")) {
       state.simDeltas = {};
       renderApp();
-    } else if (t.id === "btn-hero-import") {
+    } else if (t.closest("#btn-hero-import")) {
       navigate("#/import");
-    } else if (t.id === "btn-hero-export-xls" && state.route.key) {
+    } else if (t.closest("#btn-hero-export-xls") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
       const xml = buildAuthorExcelXml(data);
       const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_${safe}.xls`);
-    } else if (t.id === "btn-hero-export-astra" && state.route.key) {
+    } else if (t.closest("#btn-hero-export-astra") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
       const payload = buildAstraIngestPayload(data, state.campusSummary?.lyra_crosscheck?.lyra_generated_at);
       const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
       triggerDownload(JSON.stringify(payload, null, 2), "application/json;charset=utf-8;", `VEGA_ASTRA_${safe}.json`);
-    } else if (t.id === "btn-hero-export-snapshot" && state.route.key) {
+    } else if (t.closest("#btn-hero-export-snapshot") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
       triggerDownload(buildAuthorSnapshotJson(data), "application/json;charset=utf-8;", `${state.route.key}.json`);
-    } else if (t.id === "btn-clear-overlay" && state.route.key) {
+    } else if (t.closest("#btn-clear-overlay") && state.route.key) {
+      const trig = t.closest("#btn-clear-overlay");
+      const ok = await openConfirmDialog({
+        title: "Hapus Overlay Lokal Ekstensi?",
+        message: "Data publikasi impor sementara dari VEGA Extension untuk dosen ini akan dihapus dari peramban.",
+        confirmLabel: "Ya, Hapus Overlay",
+        triggerEl: trig,
+      });
+      if (!ok) return;
       clearAuthorOverlay(state.route.key);
       state.discontinuedCache = null;
+      announceStatus("Overlay lokal dihapus.");
       renderApp();
-    } else if (t.id === "btn-export-campus-xls") {
+    } else if (t.closest("#btn-export-campus-xls")) {
       const xml = buildCampusExcelXml(state.authorsIndex, state.campusSummary);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Rekap_84_Dosen_ITB_Asia.xls");
-    } else if (t.id === "btn-export-disc-xls") {
+    } else if (t.closest("#btn-export-disc-xls")) {
       const rows = await ensureDiscontinuedAlerts();
       const xml = buildDiscontinuedExcelXml(rows);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Audit_Discontinued_Scopus.xls");
-    } else if (t.id === "btn-commit-import" && state.importPreview && state.importTargetKey) {
+    } else if (t.closest("#btn-commit-import") && state.importPreview && state.importTargetKey) {
       const { data } = await loadAuthorProfile(state.importTargetKey);
       const { mergedAuthor, summary } = mergeExtensionPublications(data, state.importPreview.payload);
       saveAuthorOverlay(state.importTargetKey, mergedAuthor);
@@ -2006,10 +2458,11 @@ function bindGlobalEvents() {
       state.discontinuedCache = null;
       state.importFeedback = {
         ok: true,
-        message: `✓ Berhasil menggabungkan ${summary.added} publikasi baru & memperbarui ${summary.updated} publikasi untuk ${mergedAuthor.profile?.display_name}.`,
+        message: `Berhasil menggabungkan ${summary.added} publikasi baru dan memperbarui ${summary.updated} publikasi untuk ${mergedAuthor.profile?.display_name}.`,
       };
+      announceStatus(state.importFeedback.message);
       renderApp();
-    } else if (t.id === "btn-download-snapshot" && state.importPreview?.mergedAuthor) {
+    } else if (t.closest("#btn-download-snapshot") && state.importPreview?.mergedAuthor) {
       triggerDownload(
         buildAuthorSnapshotJson(state.importPreview.mergedAuthor),
         "application/json;charset=utf-8;",
@@ -2021,13 +2474,29 @@ function bindGlobalEvents() {
   document.addEventListener("input", (ev) => {
     const t = ev.target;
     if (!(t instanceof HTMLElement)) return;
+    if (t.closest("#form-pengajuan-wizard")) {
+      state.pengajuanDirty = true;
+      if (t.id && state.pengajuanFieldErrors?.[t.id]) {
+        delete state.pengajuanFieldErrors[t.id];
+      }
+      clearFieldError(t);
+    } else if (t.closest("#form-edit-book, #form-edit-ipr, #form-edit-profile, #form-admin-review, #login-form")) {
+      clearFieldError(t);
+    }
+
     if (t.id === "filter-q") {
       state.filters.q = t.value;
-      renderApp({ preserveFocusId: "filter-q" });
+      renderApp({ preserveFocusId: "filter-q" }).then(() => {
+        const countEl = document.querySelector(".result-count");
+        if (countEl) announceStatus(countEl.textContent || "");
+      });
     } else if (t.id === "deep-q") {
       state.deepFilters.q = t.value;
       state.deepPage = 1;
-      renderApp({ preserveFocusId: "deep-q" });
+      renderApp({ preserveFocusId: "deep-q" }).then(() => {
+        const countEl = document.querySelector(".result-count");
+        if (countEl) announceStatus(countEl.textContent || "");
+      });
     } else if (t.id === "deep-mincites") {
       state.deepFilters.minCitations = Math.max(0, parseInt(t.value, 10) || 0);
       state.deepPage = 1;
@@ -2041,7 +2510,7 @@ function bindGlobalEvents() {
       const tt = document.getElementById("wiz-tgl-terbit")?.value || "";
       const prevEl = document.getElementById("wiz-st-preview");
       if (prevEl) {
-        prevEl.innerHTML = `Preview otomatis H-3 bulan: <b>${escapeHtml(computeDefaultSuratTugasDate(tt))}</b>`;
+        prevEl.innerHTML = `Pratinjau otomatis H-3 bulan: <b>${escapeHtml(computeDefaultSuratTugasDate(tt))}</b>`;
       }
     } else if (t.hasAttribute("data-sim-code")) {
       const code = t.getAttribute("data-sim-code");
@@ -2053,6 +2522,19 @@ function bindGlobalEvents() {
   document.addEventListener("change", async (ev) => {
     const t = ev.target;
     if (!(t instanceof HTMLElement)) return;
+    if (t.closest("#form-pengajuan-wizard")) {
+      state.pengajuanDirty = true;
+      if (t.id && state.pengajuanFieldErrors?.[t.id]) {
+        delete state.pengajuanFieldErrors[t.id];
+      }
+      if (t.getAttribute("name") === "wiz-sifat") delete state.pengajuanFieldErrors["wiz-sifat-group"];
+      if (t.getAttribute("name") === "wiz-oa") delete state.pengajuanFieldErrors["wiz-oa-group"];
+      if (t.getAttribute("name") === "wiz-konf") {
+        delete state.pengajuanFieldErrors["wiz-konf-siap"];
+        delete state.pengajuanFieldErrors["wiz-konf-group"];
+      }
+      clearFieldError(t);
+    }
     if (t.id === "filter-prodi") { state.filters.prodi = t.value; renderApp(); }
     else if (t.id === "filter-fakultas") { state.filters.fakultas = t.value; renderApp(); }
     else if (t.id === "filter-jabfung") { state.filters.jabfung = t.value; renderApp(); }
@@ -2093,42 +2575,47 @@ function bindGlobalEvents() {
         saveAdminReimburseQueue(state.adminReimburseQueue);
         state.adminReimburseFeedback = {
           ok: true,
-          message: `✓ Berhasil mengimpor ${added} item pengajuan dari ${t.files.length} berkas (Total antrean: ${state.adminReimburseQueue.length}).`,
+          message: `Berhasil mengimpor ${added} item pengajuan dari ${t.files.length} berkas (Total antrean: ${state.adminReimburseQueue.length}).`,
         };
       } catch (err) {
         state.adminReimburseFeedback = { ok: false, message: `Gagal mengimpor paket pengajuan: ${err.message}` };
       }
+      announceStatus(state.adminReimburseFeedback.message);
       renderApp();
     } else if (t.hasAttribute("data-admin-status") && auth.isAdmin()) {
       const ak = t.getAttribute("data-admin-status");
       if (ak) {
         saveProfileEdit(ak, { status_dosen: t.value, status_source: "Terverifikasi PDDikti (Admin LP2M)" }, true);
-        state.adminFeedback = { ok: true, message: `✓ Status dosen ${ak} diperbarui menjadi "${t.value}" di draft lokal.` };
+        state.adminFeedback = { ok: true, message: `Status dosen ${ak} diperbarui menjadi "${t.value}" di draf lokal.` };
+        announceStatus(state.adminFeedback.message);
         renderApp();
       }
     } else if (t.hasAttribute("data-admin-pend") && auth.isAdmin()) {
       const ak = t.getAttribute("data-admin-pend");
       if (ak) {
         saveProfileEdit(ak, { pendidikan: t.value }, true);
-        state.adminFeedback = { ok: true, message: `✓ Pendidikan dosen ${ak} diperbarui menjadi "${t.value}" di draft lokal.` };
+        state.adminFeedback = { ok: true, message: `Pendidikan dosen ${ak} diperbarui menjadi "${t.value}" di draf lokal.` };
+        announceStatus(state.adminFeedback.message);
         renderApp();
       }
     } else if (t.id === "input-admin-submission" && t.files?.[0] && auth.isAdmin()) {
       try {
         const sub = JSON.parse(await t.files[0].text());
         const ak = mergeLecturerSubmissionIntoAdminDraft(sub);
-        state.adminFeedback = { ok: true, message: `✓ Pengajuan update dosen (${ak}) berhasil digabung ke Draft Admin LP2M.` };
+        state.adminFeedback = { ok: true, message: `Pengajuan pembaruan dosen (${ak}) berhasil digabung ke Draf Admin LP2M.` };
       } catch (err) {
         state.adminFeedback = { ok: false, message: `Gagal menggabung pengajuan: ${err.message}` };
       }
+      announceStatus(state.adminFeedback.message);
       renderApp();
     } else if (t.id === "input-admin-pddikti" && t.files?.[0] && auth.isAdmin()) {
       try {
         const res = importPddiktiTextIntoAdminDraft(await t.files[0].text(), state.authorsIndex);
-        state.adminFeedback = { ok: true, message: `✓ Impor PDDikti selesai: ${res.matched} dari ${res.totalRows} baris cocok dan diperbarui di Draft Admin.` };
+        state.adminFeedback = { ok: true, message: `Impor PDDikti selesai: ${res.matched} dari ${res.totalRows} baris cocok dan diperbarui di Draf Admin.` };
       } catch (err) {
         state.adminFeedback = { ok: false, message: `Gagal impor PDDikti: ${err.message}` };
       }
+      announceStatus(state.adminFeedback.message);
       renderApp();
     } else if (t.id === "input-vega-json" && t.files?.[0]) {
       try {
@@ -2143,13 +2630,14 @@ function bindGlobalEvents() {
           state.importPreview = { payload: parsed, mergedAuthor: null };
           state.importTargetKey = matched ? matched.key : "";
           state.importFeedback = matched
-            ? { ok: true, message: `✓ Terdeteksi cocok dengan profil: ${matched.display_name}` }
+            ? { ok: true, message: `Terdeteksi cocok dengan profil: ${matched.display_name}` }
             : { ok: true, message: "Payload valid. Pilih dosen target di bawah sebelum menggabungkan." };
         }
       } catch (err) {
         state.importPreview = null;
         state.importFeedback = { ok: false, message: `Gagal membaca JSON: ${err.message}` };
       }
+      announceStatus(state.importFeedback.message);
       renderApp();
     }
   });
@@ -2159,48 +2647,97 @@ function bindGlobalEvents() {
     if (!(form instanceof HTMLFormElement)) return;
     if (form.id === "form-edit-book" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
+      const titleEl = document.getElementById("ed-book-title");
+      const yearEl = document.getElementById("ed-book-year");
+      const urlEl = document.getElementById("ed-book-url");
+      [titleEl, yearEl, urlEl].forEach(clearFieldError);
+      let firstBad = null;
+      if (!String(titleEl?.value || "").trim()) {
+        firstBad = setFieldError("ed-book-title", "Judul buku wajib diisi.");
+      }
+      const yrRaw = String(yearEl?.value || "").trim();
+      if (yrRaw && (Number(yrRaw) < 1990 || Number(yrRaw) > 2035)) {
+        firstBad = firstBad || setFieldError("ed-book-year", "Tahun terbit harus antara 1990 hingga 2035.");
+      }
+      const urlRaw = String(urlEl?.value || "").trim();
+      if (urlRaw && !/^https?:\/\//i.test(urlRaw)) {
+        firstBad = firstBad || setFieldError("ed-book-url", "Tautan harus diawali http:// atau https://.");
+      }
+      if (firstBad) {
+        firstBad.focus();
+        return;
+      }
       const editId = form.getAttribute("data-edit-id") || "";
       upsertBookEdit(
         state.route.key,
         {
-          title: document.getElementById("ed-book-title")?.value,
+          title: titleEl?.value,
           category: document.getElementById("ed-book-cat")?.value,
-          year: document.getElementById("ed-book-year")?.value,
+          year: yearEl?.value,
           authors: document.getElementById("ed-book-authors")?.value,
           isbn: document.getElementById("ed-book-isbn")?.value,
           publisher: document.getElementById("ed-book-pub")?.value,
-          url: document.getElementById("ed-book-url")?.value,
+          url: urlEl?.value,
         },
         editId,
         auth.isAdmin()
       );
-      document.getElementById("editor-modal")?.classList.add("hidden");
+      closeModal("editor-modal", { restoreFocus: true });
+      announceStatus("Data buku berhasil disimpan.");
       renderApp();
     } else if (form.id === "form-edit-ipr" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
+      const titleEl = document.getElementById("ed-ipr-title");
+      const yearEl = document.getElementById("ed-ipr-year");
+      const urlEl = document.getElementById("ed-ipr-url");
+      [titleEl, yearEl, urlEl].forEach(clearFieldError);
+      let firstBad = null;
+      if (!String(titleEl?.value || "").trim()) {
+        firstBad = setFieldError("ed-ipr-title", "Judul HKI / Paten wajib diisi.");
+      }
+      const yrRaw = String(yearEl?.value || "").trim();
+      if (yrRaw && (Number(yrRaw) < 1990 || Number(yrRaw) > 2035)) {
+        firstBad = firstBad || setFieldError("ed-ipr-year", "Tahun HKI harus antara 1990 hingga 2035.");
+      }
+      const urlRaw = String(urlEl?.value || "").trim();
+      if (urlRaw && !/^https?:\/\//i.test(urlRaw)) {
+        firstBad = firstBad || setFieldError("ed-ipr-url", "Tautan harus diawali http:// atau https://.");
+      }
+      if (firstBad) {
+        firstBad.focus();
+        return;
+      }
       const editId = form.getAttribute("data-edit-id") || "";
       upsertIprEdit(
         state.route.key,
         {
-          title: document.getElementById("ed-ipr-title")?.value,
+          title: titleEl?.value,
           ip_type: document.getElementById("ed-ipr-type")?.value,
           application_number: document.getElementById("ed-ipr-no")?.value,
-          year: document.getElementById("ed-ipr-year")?.value,
+          year: yearEl?.value,
           status: document.getElementById("ed-ipr-status")?.value,
           inventor: document.getElementById("ed-ipr-inv")?.value,
-          url: document.getElementById("ed-ipr-url")?.value,
+          url: urlEl?.value,
         },
         editId,
         auth.isAdmin()
       );
-      document.getElementById("editor-modal")?.classList.add("hidden");
+      closeModal("editor-modal", { restoreFocus: true });
+      announceStatus("Data HKI berhasil disimpan.");
       renderApp();
     } else if (form.id === "form-edit-profile" && state.route.key && auth.canEditAuthor(state.route.key, state.authorsIndex)) {
       ev.preventDefault();
+      const dispEl = document.getElementById("ed-prof-disp");
+      clearFieldError(dispEl);
+      if (!String(dispEl?.value || "").trim()) {
+        setFieldError("ed-prof-disp", "Nama lengkap dan gelar wajib diisi.");
+        dispEl?.focus();
+        return;
+      }
       const subjRaw = document.getElementById("ed-prof-subj")?.value || "";
       const subjects = subjRaw.split(",").map((s) => s.trim()).filter(Boolean);
       const patch = {
-        display_name: document.getElementById("ed-prof-disp")?.value,
+        display_name: dispEl?.value,
         jabfung: document.getElementById("ed-prof-jab")?.value,
         pendidikan: document.getElementById("ed-prof-pend")?.value,
         status_dosen: document.getElementById("ed-prof-status")?.value,
@@ -2215,7 +2752,8 @@ function bindGlobalEvents() {
         patch.verified = document.getElementById("ed-prof-ver")?.value === "1";
       }
       saveProfileEdit(state.route.key, patch, auth.isAdmin());
-      document.getElementById("editor-modal")?.classList.add("hidden");
+      closeModal("editor-modal", { restoreFocus: true });
+      announceStatus("Identitas akademik dosen disimpan.");
       renderApp();
     } else if (form.id === "form-pengajuan-wizard" && auth.isAuthenticated()) {
       ev.preventDefault();
@@ -2223,28 +2761,50 @@ function bindGlobalEvents() {
       const val = validateSubmission(draft);
       if (!val.ok) {
         state.pengajuanDraft = val.normalized;
+        state.pengajuanFieldErrors = val.fieldErrors || {};
         state.pengajuanFeedback = { ok: false, message: val.errors.join(" ") };
-        renderApp();
+        announceStatus(`Terdapat ${val.errors.length} kolom yang perlu dilengkapi pada formulir pengajuan.`);
+        renderApp().then(() => {
+          const firstFieldId = Object.keys(state.pengajuanFieldErrors)[0];
+          const targetEl = firstFieldId ? document.getElementById(firstFieldId) : null;
+          if (targetEl instanceof HTMLElement) {
+            targetEl.focus();
+            targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          } else {
+            document.getElementById("wiz-feedback-alert")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
         return;
       }
       const idInfo = getCurrentPengajuanIdentity();
       upsertAuthorSubmission(idInfo.storageKey, val.normalized);
       state.pengajuanDraft = createEmptySubmission(val.normalized.track, idInfo.authorProfile);
+      state.pengajuanFieldErrors = {};
+      state.pengajuanDirty = false;
       state.pengajuanLyraMsg = null;
       state.pengajuanFeedback = {
         ok: true,
-        message: `✓ Pengajuan "${val.normalized.judul_publikasi}" (${val.normalized.sifat_pendataan}) tersimpan! Anda dapat Cetak PDF atau Unduh Paket JSON di bawah.`,
+        message: `Pengajuan "${val.normalized.judul_publikasi}" (${val.normalized.sifat_pendataan}) tersimpan. Anda dapat Cetak PDF atau Unduh Paket JSON di bawah.`,
       };
+      announceStatus("Pengajuan berhasil disimpan.");
       renderApp();
     } else if (form.id === "form-admin-review" && auth.isAdmin()) {
       ev.preventDefault();
       const idx = Number(form.getAttribute("data-admin-review-idx"));
       const item = state.adminReimburseQueue[idx];
       const errBox = document.getElementById("admin-rev-error");
-      const showModalErr = (msg) => {
+      const amountEl = document.getElementById("admin-rev-amount");
+      const notesEl = document.getElementById("admin-rev-notes");
+      const discReasonEl = document.getElementById("admin-rev-disc-reason");
+      [amountEl, notesEl, discReasonEl].forEach(clearFieldError);
+      const showModalErr = (msg, targetEl = null) => {
         if (errBox) {
           errBox.textContent = msg;
           errBox.classList.remove("hidden");
+        }
+        if (targetEl instanceof HTMLElement) {
+          targetEl.setAttribute("aria-invalid", "true");
+          targetEl.focus();
         }
       };
       if (!item) {
@@ -2255,41 +2815,52 @@ function bindGlobalEvents() {
       const isDisc = form.getAttribute("data-is-disc") === "1";
       const discAck = document.getElementById("admin-rev-disc-ack")?.checked;
       if (checkedStatus === "approved" && isDisc && !discAck) {
-        showModalErr("Centang kotak konfirmasi pengecualian Scopus Discontinued terlebih dahulu.");
+        showModalErr("Centang kotak konfirmasi pengecualian Scopus Discontinued terlebih dahulu.", document.getElementById("admin-rev-disc-ack"));
         return;
       }
       try {
         const updated = applyAdminReviewDecision(item, {
           status: checkedStatus,
-          approved_amount_idr: document.getElementById("admin-rev-amount")?.value ?? 0,
+          approved_amount_idr: amountEl?.value ?? 0,
           reviewer_name: document.getElementById("admin-rev-reviewer")?.value || "Admin LP2M",
-          reviewer_notes: document.getElementById("admin-rev-notes")?.value || "",
-          discontinued_override_reason: document.getElementById("admin-rev-disc-reason")?.value || "",
+          reviewer_notes: notesEl?.value || "",
+          discontinued_override_reason: discReasonEl?.value || "",
         });
         state.adminReimburseQueue[idx] = updated;
         saveAdminReimburseQueue(state.adminReimburseQueue);
-        document.getElementById("admin-review-modal")?.classList.add("hidden");
+        closeModal("admin-review-modal", { restoreFocus: true });
         state.adminReimburseFeedback = {
           ok: true,
-          message: `✓ Keputusan "${updated.admin_review.status}" disimpan untuk "${updated.judul_publikasi}".`,
+          message: `Keputusan "${updated.admin_review.status}" disimpan untuk "${updated.judul_publikasi}".`,
         };
+        announceStatus(state.adminReimburseFeedback.message);
         renderApp();
       } catch (err) {
-        showModalErr(err.message);
+        const msg = String(err.message || "");
+        const badEl = /nominal|dana/i.test(msg)
+          ? amountEl
+          : /alasan/i.test(msg) && isDisc
+            ? discReasonEl
+            : /catatan|revisi|tolak/i.test(msg)
+              ? notesEl
+              : null;
+        showModalErr(msg, badEl);
       }
     } else if (form.id === "form-local-git-push" && auth.isAdmin()) {
       ev.preventDefault();
-      const msg = document.getElementById("local-commit-msg")?.value || "Update data VEGA Web";
-      document.getElementById("editor-modal")?.classList.add("hidden");
-      state.adminFeedback = { ok: true, message: "⏳ Menjalankan git add, commit & push ke GitHub..." };
+      const msgEl = document.getElementById("local-commit-msg");
+      const msg = String(msgEl?.value || "").trim() || "Update data VEGA Web";
+      closeModal("editor-modal", { restoreFocus: true });
+      state.adminFeedback = { ok: true, message: "Menjalankan git add, commit, dan push ke GitHub..." };
       renderApp();
       postLocalApi("/api/local/git-push", { confirmed: true, commit_message: msg }).then((res) => {
         if (Array.isArray(res.data?.logs)) {
           state.localControl.logs = res.data.logs;
         }
         state.adminFeedback = res.ok
-          ? { ok: true, message: `✓ ${res.data.message || "Git push berhasil!"}` }
+          ? { ok: true, message: res.data.message || "Git push berhasil." }
           : { ok: false, message: res.data.error || "Git push gagal." };
+        announceStatus(state.adminFeedback.message);
         renderApp();
       });
     }
@@ -2297,11 +2868,34 @@ function bindGlobalEvents() {
 
   document.getElementById("login-form")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const identifier = String(document.getElementById("login-nuptk")?.value || "")
+    const nuptkEl = document.getElementById("login-nuptk");
+    const pwEl = document.getElementById("login-password");
+    const errBox = document.getElementById("login-error");
+    [nuptkEl, pwEl].forEach(clearFieldError);
+    if (errBox) errBox.classList.add("hidden");
+
+    const identifier = String(nuptkEl?.value || "")
       .trim()
       .replace(/[\s-]+/g, "");
-    const pw = document.getElementById("login-password")?.value || "";
-    const errBox = document.getElementById("login-error");
+    const pw = pwEl?.value || "";
+    if (!identifier) {
+      if (errBox) {
+        errBox.textContent = "NIDN, NUPTK, atau nama pengguna Admin wajib diisi.";
+        errBox.classList.remove("hidden");
+      }
+      nuptkEl?.setAttribute("aria-invalid", "true");
+      nuptkEl?.focus();
+      return;
+    }
+    if (!pw) {
+      if (errBox) {
+        errBox.textContent = "Kata sandi wajib diisi.";
+        errBox.classList.remove("hidden");
+      }
+      pwEl?.setAttribute("aria-invalid", "true");
+      pwEl?.focus();
+      return;
+    }
     try {
       const res = await auth.login(identifier, pw);
       if (!res.ok) {
@@ -2309,10 +2903,13 @@ function bindGlobalEvents() {
           errBox.textContent = res.error || "Login gagal.";
           errBox.classList.remove("hidden");
         }
+        pwEl?.setAttribute("aria-invalid", "true");
+        pwEl?.focus();
         return;
       }
       document.getElementById("login-form").reset();
-      document.getElementById("login-modal")?.classList.add("hidden");
+      closeModal("login-modal", { restoreFocus: true });
+      announceStatus("Berhasil masuk ke portal VEGA Web.");
       renderApp();
     } catch (err) {
       if (errBox) {

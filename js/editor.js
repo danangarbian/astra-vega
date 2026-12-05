@@ -2,7 +2,7 @@
  * VEGA Web Editor State & Overrides Manager (Lecturer Self-Edit + Admin LP2M Global Overrides).
  */
 
-import { escapeHtml } from "./utils.js";
+import { escapeHtml, iconSvg } from "./utils.js";
 
 const LECTURER_EDIT_PREFIX = "vega_web_edits_v1_";
 const ADMIN_DRAFT_KEY = "vega_admin_draft_v1";
@@ -403,22 +403,44 @@ export function renderBookModalForm(book = null) {
   const b = book || {};
   const cats = ["Buku Ajar", "Buku Referensi", "Buku Monograf", "Lainnya"];
   return `
-    <form id="form-edit-book" data-edit-id="${escapeHtml(b.id || "")}">
+    <form id="form-edit-book" data-edit-id="${escapeHtml(b.id || "")}" novalidate>
       <div class="form-grid">
-        <div class="form-field full"><label>Judul Buku *</label><input id="ed-book-title" class="input" required value="${escapeHtml(b.title || "")}" /></div>
-        <div class="form-field"><label>Kategori</label>
+        <div class="form-field full">
+          <label for="ed-book-title">Judul Buku *</label>
+          <input id="ed-book-title" class="input" required aria-describedby="err-ed-book-title" value="${escapeHtml(b.title || "")}" />
+          <div class="field-error hidden" id="err-ed-book-title" role="alert"></div>
+        </div>
+        <div class="form-field">
+          <label for="ed-book-cat">Kategori</label>
           <select id="ed-book-cat" class="select">
             ${cats.map((c) => `<option value="${escapeHtml(c)}" ${b.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-field"><label>Tahun Terbit</label><input id="ed-book-year" class="input" type="number" min="1990" max="2035" value="${escapeHtml(b.year || "")}" /></div>
-        <div class="form-field full"><label>Penulis (pisahkan titik koma)</label><input id="ed-book-authors" class="input" value="${escapeHtml(b.authors || "")}" /></div>
-        <div class="form-field"><label>ISBN</label><input id="ed-book-isbn" class="input" value="${escapeHtml(b.isbn || "")}" /></div>
-        <div class="form-field"><label>Penerbit</label><input id="ed-book-pub" class="input" value="${escapeHtml(b.publisher || "")}" /></div>
-        <div class="form-field full"><label>Tautan Bukti / Google Drive (opsional)</label><input id="ed-book-url" class="input" type="url" placeholder="https://..." value="${escapeHtml(b.url || "")}" /></div>
+        <div class="form-field">
+          <label for="ed-book-year">Tahun Terbit</label>
+          <input id="ed-book-year" class="input" type="number" min="1990" max="2035" aria-describedby="err-ed-book-year" value="${escapeHtml(b.year || "")}" />
+          <div class="field-error hidden" id="err-ed-book-year" role="alert"></div>
+        </div>
+        <div class="form-field full">
+          <label for="ed-book-authors">Penulis (pisahkan titik koma)</label>
+          <input id="ed-book-authors" class="input" value="${escapeHtml(b.authors || "")}" />
+        </div>
+        <div class="form-field">
+          <label for="ed-book-isbn">ISBN</label>
+          <input id="ed-book-isbn" class="input" value="${escapeHtml(b.isbn || "")}" />
+        </div>
+        <div class="form-field">
+          <label for="ed-book-pub">Penerbit</label>
+          <input id="ed-book-pub" class="input" value="${escapeHtml(b.publisher || "")}" />
+        </div>
+        <div class="form-field full">
+          <label for="ed-book-url">Tautan Bukti / Google Drive (opsional)</label>
+          <input id="ed-book-url" class="input" type="url" placeholder="https://..." aria-describedby="err-ed-book-url" value="${escapeHtml(b.url || "")}" />
+          <div class="field-error hidden" id="err-ed-book-url" role="alert"></div>
+        </div>
       </div>
       <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
-        <button type="submit" class="btn btn-primary">💾 Simpan Buku</button>
+        <button type="submit" class="btn btn-primary">${iconSvg("save", 15)} Simpan Buku</button>
       </div>
     </form>
   `;
@@ -428,22 +450,44 @@ export function renderIprModalForm(ipr = null) {
   const ip = ipr || {};
   const types = ["Hak Cipta", "Paten", "Paten Sederhana", "Desain Industri", "Merek", "Lainnya"];
   return `
-    <form id="form-edit-ipr" data-edit-id="${escapeHtml(ip.id || "")}">
+    <form id="form-edit-ipr" data-edit-id="${escapeHtml(ip.id || "")}" novalidate>
       <div class="form-grid">
-        <div class="form-field full"><label>Judul HKI / Paten / Hak Cipta *</label><input id="ed-ipr-title" class="input" required value="${escapeHtml(ip.title || "")}" /></div>
-        <div class="form-field"><label>Jenis HKI</label>
+        <div class="form-field full">
+          <label for="ed-ipr-title">Judul HKI / Paten / Hak Cipta *</label>
+          <input id="ed-ipr-title" class="input" required aria-describedby="err-ed-ipr-title" value="${escapeHtml(ip.title || "")}" />
+          <div class="field-error hidden" id="err-ed-ipr-title" role="alert"></div>
+        </div>
+        <div class="form-field">
+          <label for="ed-ipr-type">Jenis HKI</label>
           <select id="ed-ipr-type" class="select">
             ${types.map((t) => `<option value="${escapeHtml(t)}" ${ip.ip_type === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-field"><label>Nomor Permohonan / Sertifikat</label><input id="ed-ipr-no" class="input" value="${escapeHtml(ip.application_number || "")}" /></div>
-        <div class="form-field"><label>Tahun</label><input id="ed-ipr-year" class="input" type="number" min="1990" max="2035" value="${escapeHtml(ip.year || "")}" /></div>
-        <div class="form-field"><label>Status</label><input id="ed-ipr-status" class="input" value="${escapeHtml(ip.status || "Granted")}" /></div>
-        <div class="form-field full"><label>Inventor</label><input id="ed-ipr-inv" class="input" value="${escapeHtml(ip.inventor || "")}" /></div>
-        <div class="form-field full"><label>Tautan Bukti / Sertifikat (opsional)</label><input id="ed-ipr-url" class="input" type="url" placeholder="https://..." value="${escapeHtml(ip.url || "")}" /></div>
+        <div class="form-field">
+          <label for="ed-ipr-no">Nomor Permohonan / Sertifikat</label>
+          <input id="ed-ipr-no" class="input" value="${escapeHtml(ip.application_number || "")}" />
+        </div>
+        <div class="form-field">
+          <label for="ed-ipr-year">Tahun</label>
+          <input id="ed-ipr-year" class="input" type="number" min="1990" max="2035" aria-describedby="err-ed-ipr-year" value="${escapeHtml(ip.year || "")}" />
+          <div class="field-error hidden" id="err-ed-ipr-year" role="alert"></div>
+        </div>
+        <div class="form-field">
+          <label for="ed-ipr-status">Status</label>
+          <input id="ed-ipr-status" class="input" value="${escapeHtml(ip.status || "Granted")}" />
+        </div>
+        <div class="form-field full">
+          <label for="ed-ipr-inv">Inventor</label>
+          <input id="ed-ipr-inv" class="input" value="${escapeHtml(ip.inventor || "")}" />
+        </div>
+        <div class="form-field full">
+          <label for="ed-ipr-url">Tautan Bukti / Sertifikat (opsional)</label>
+          <input id="ed-ipr-url" class="input" type="url" placeholder="https://..." aria-describedby="err-ed-ipr-url" value="${escapeHtml(ip.url || "")}" />
+          <div class="field-error hidden" id="err-ed-ipr-url" role="alert"></div>
+        </div>
       </div>
       <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
-        <button type="submit" class="btn btn-primary">💾 Simpan HKI</button>
+        <button type="submit" class="btn btn-primary">${iconSvg("save", 15)} Simpan HKI</button>
       </div>
     </form>
   `;
@@ -454,35 +498,45 @@ export function renderProfileModalForm(profile, isAdmin = false) {
   const statuses = ["Aktif", "Tugas Belajar", "Ijin Belajar", "Cuti", "Tidak Aktif"];
   const jabfungs = ["Profesor", "Lektor Kepala", "Lektor", "Asisten Ahli", "Tenaga Pengajar", "(menunggu SK LK)", "(menunggu SK Lektor)", "(menunggu SK AA)"];
   return `
-    <form id="form-edit-profile">
+    <form id="form-edit-profile" novalidate>
       <div class="form-grid">
-        <div class="form-field full"><label>Nama Lengkap &amp; Gelar</label><input id="ed-prof-disp" class="input" required value="${escapeHtml(p.display_name || p.name)}" /></div>
-        <div class="form-field"><label>Jabatan Fungsional</label>
+        <div class="form-field full">
+          <label for="ed-prof-disp">Nama Lengkap &amp; Gelar *</label>
+          <input id="ed-prof-disp" class="input" required aria-describedby="err-ed-prof-disp" value="${escapeHtml(p.display_name || p.name || "")}" />
+          <div class="field-error hidden" id="err-ed-prof-disp" role="alert"></div>
+        </div>
+        <div class="form-field">
+          <label for="ed-prof-jab">Jabatan Fungsional</label>
           <select id="ed-prof-jab" class="select">
             ${jabfungs.map((j) => `<option value="${escapeHtml(j)}" ${p.jabfung === j ? "selected" : ""}>${escapeHtml(j)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-field"><label>Pendidikan Terakhir</label>
+        <div class="form-field">
+          <label for="ed-prof-pend">Pendidikan Terakhir</label>
           <select id="ed-prof-pend" class="select">
             <option value="S2" ${p.pendidikan === "S2" ? "selected" : ""}>S2</option>
             <option value="S3" ${p.pendidikan === "S3" ? "selected" : ""}>S3</option>
           </select>
         </div>
-        <div class="form-field"><label>Status Keaktifan Dosen (PDDikti)</label>
+        <div class="form-field">
+          <label for="ed-prof-status">Status Keaktifan Dosen (PDDikti)</label>
           <select id="ed-prof-status" class="select">
             ${statuses.map((s) => `<option value="${escapeHtml(s)}" ${(p.status_dosen || "Aktif") === s ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-field"><label>Bidang Keilmuan / Subjects (pisahkan koma)</label><input id="ed-prof-subj" class="input" value="${escapeHtml((p.subjects || []).join(", "))}" /></div>
-        <div class="form-field"><label>Scopus Author ID</label><input id="ed-prof-scopus" class="input" value="${escapeHtml(p.scopus_id || "")}" /></div>
-        <div class="form-field"><label>Google Scholar ID</label><input id="ed-prof-gs" class="input" value="${escapeHtml(p.gscholar_id || "")}" /></div>
-        <div class="form-field"><label>Garuda ID</label><input id="ed-prof-garuda" class="input" value="${escapeHtml(p.garuda_id || "")}" /></div>
-        <div class="form-field"><label>WoS Researcher ID</label><input id="ed-prof-wos" class="input" value="${escapeHtml(p.wos_id || "")}" /></div>
-        <div class="form-field"><label>ORCID</label><input id="ed-prof-orcid" class="input" value="${escapeHtml(p.orcid || "")}" /></div>
-        ${isAdmin ? `<div class="form-field"><label>Status Verifikasi VEGA</label><select id="ed-prof-ver" class="select"><option value="1" ${p.verified ? "selected" : ""}>Verified</option><option value="0" ${!p.verified ? "selected" : ""}>Unverified</option></select></div>` : ""}
+        <div class="form-field">
+          <label for="ed-prof-subj">Bidang Keilmuan (pisahkan koma)</label>
+          <input id="ed-prof-subj" class="input" value="${escapeHtml((p.subjects || []).join(", "))}" />
+        </div>
+        <div class="form-field"><label for="ed-prof-scopus">Scopus Author ID</label><input id="ed-prof-scopus" class="input" value="${escapeHtml(p.scopus_id || "")}" /></div>
+        <div class="form-field"><label for="ed-prof-gs">Google Scholar ID</label><input id="ed-prof-gs" class="input" value="${escapeHtml(p.gscholar_id || "")}" /></div>
+        <div class="form-field"><label for="ed-prof-garuda">Garuda ID</label><input id="ed-prof-garuda" class="input" value="${escapeHtml(p.garuda_id || "")}" /></div>
+        <div class="form-field"><label for="ed-prof-wos">WoS Researcher ID</label><input id="ed-prof-wos" class="input" value="${escapeHtml(p.wos_id || "")}" /></div>
+        <div class="form-field"><label for="ed-prof-orcid">ORCID</label><input id="ed-prof-orcid" class="input" value="${escapeHtml(p.orcid || "")}" /></div>
+        ${isAdmin ? `<div class="form-field"><label for="ed-prof-ver">Status Verifikasi VEGA</label><select id="ed-prof-ver" class="select"><option value="1" ${p.verified ? "selected" : ""}>Terverifikasi</option><option value="0" ${!p.verified ? "selected" : ""}>Belum Terverifikasi</option></select></div>` : ""}
       </div>
       <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;">
-        <button type="submit" class="btn btn-primary">💾 Simpan Identitas Akademik</button>
+        <button type="submit" class="btn btn-primary">${iconSvg("save", 15)} Simpan Identitas Akademik</button>
       </div>
     </form>
   `;
