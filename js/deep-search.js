@@ -90,6 +90,58 @@ export function sumRecentCitations(pub, years = ["2024", "2025", "2026"]) {
   return years.reduce((acc, y) => acc + Number(cby[y] || 0), 0);
 }
 
+const NON_JOURNAL_PROCEEDING_RE =
+  /\b(prosidings?|proceedings?|conferences?|konferensi|seminars?|symposiums?|symposia|workshops?|kongres|colloquium|icobits|isitia|iceeie|icodsa|icet|ambec)\b/i;
+const NON_JOURNAL_BOOK_HKI_RE =
+  /\b(buku|book|monograf|chapter|penerbit|publisher|press|pustaka|aksara|yayasan|kbm\s+indonesia|cipta\s+digital|hki|hak\s+cipta|paten|patent|kekayaan\s+intelektual|disertasi|thesis|skripsi|zenodo)\b/i;
+const JOURNAL_VENUE_RE =
+  /\b(jurnal|journal|transactions|letters|bulletin|magazine|annals|archives|review|reviews|riset|studies|informatics|computing|akuntansi|ekonomi|manajemen|pendidikan|fasilkom|pseudocode|specta|el\s+mal|ijsoc|veredas|cakrawala|ekuilnomi|progresif|jatisi|jutisi|jupeis|ristansi)\b/i;
+const PERIODICAL_ISSUE_RE = /\d+\s*\(\d+\)|\bvol\.?\s*\d+|\bno\.?\s*\d+|\b\d+\/\d+\b/i;
+
+export function getEffectiveSortYear(pub) {
+  const raw = Number(pub?.year || 0);
+  const maxValidYear = new Date().getFullYear() + 1;
+  if (raw > 0 && raw <= maxValidYear) return raw;
+  if (raw > maxValidYear) {
+    const venue = String(pub?.venue || "");
+    const parenMatch = venue.match(/\((\d{4})\)\s*$/);
+    if (parenMatch) {
+      const vy = Number(parenMatch[1]);
+      if (vy >= 1980 && vy <= maxValidYear) return vy;
+    }
+    const allYears = [...venue.matchAll(/\b(19\d{2}|20\d{2})\b/g)]
+      .map((m) => Number(m[1]))
+      .filter((y) => y >= 1980 && y <= maxValidYear);
+    if (allYears.length > 0) return allYears[allYears.length - 1];
+    return 0;
+  }
+  return 0;
+}
+
+/**
+ * Prioritas tipe publikasi untuk urutan default: 0 = Jurnal, 1 = Prosiding/Konferensi, 2 = Buku/HKI/Lainnya.
+ */
+export function getPublicationTypeRank(pub) {
+  const explicitType = String(pub?.pub_type || pub?.type || pub?.kind || "").toLowerCase();
+  if (explicitType) {
+    if (/journal|jurnal/i.test(explicitType)) return 0;
+    if (/proceeding|prosiding|conference|seminar/i.test(explicitType)) return 1;
+    if (/book|buku|hki|patent|paten|ipr/i.test(explicitType)) return 2;
+  }
+  const venue = String(pub?.venue || "").trim();
+  if (NON_JOURNAL_PROCEEDING_RE.test(venue)) return 1;
+  if (NON_JOURNAL_BOOK_HKI_RE.test(venue)) return 2;
+  const hasJournalMeta =
+    Boolean(pub?.issn) ||
+    /^Q[1-4]$/i.test(pub?.lyra_quartile || "") ||
+    /^S(?:inta\s*)?[1-6]$/i.test(pub?.lyra_sinta_rank || "") ||
+    Boolean(pub?.lyra_doaj) ||
+    Boolean(pub?.lyra_diamond_oa);
+  if (hasJournalMeta) return 0;
+  if (venue && (JOURNAL_VENUE_RE.test(venue) || PERIODICAL_ISSUE_RE.test(venue))) return 0;
+  return 2;
+}
+
 export function filterDeepPublications(pubs, filters = {}) {
   const q = String(filters.q || "").trim().toLowerCase();
   const quality = filters.quality || "all";
@@ -98,7 +150,7 @@ export function filterDeepPublications(pubs, filters = {}) {
   const pubYear = filters.pubYear ? String(filters.pubYear) : "";
   const citedInYear = filters.citedInYear || "all";
   const minCites = Number(filters.minCitations || 0);
-  const sort = filters.sort || "cites_desc";
+  const sort = filters.sort || "year_desc";
 
   const filtered = (pubs || []).filter((rawPub) => {
     const p = rawPub;
@@ -134,13 +186,19 @@ export function filterDeepPublications(pubs, filters = {}) {
     if (sort === "cites_2024_2026") {
       return sumRecentCitations(b) - sumRecentCitations(a) || Number(b.citations || 0) - Number(a.citations || 0);
     }
-    if (sort === "year_desc") {
-      return Number(b.year || 0) - Number(a.year || 0) || Number(b.citations || 0) - Number(a.citations || 0);
+    if (sort === "cites_desc") {
+      return Number(b.citations || 0) - Number(a.citations || 0) || Number(b.year || 0) - Number(a.year || 0);
     }
     if (sort === "title_az") {
       return String(a.title || "").localeCompare(String(b.title || ""), "id");
     }
-    return Number(b.citations || 0) - Number(a.citations || 0) || Number(b.year || 0) - Number(a.year || 0);
+    // Default ("year_desc"): Tahun terbit terbaru -> Jurnal di atas Prosiding/Buku/HKI -> Sitasi tertinggi
+    return (
+      getEffectiveSortYear(b) - getEffectiveSortYear(a) ||
+      getPublicationTypeRank(a) - getPublicationTypeRank(b) ||
+      Number(b.citations || 0) - Number(a.citations || 0) ||
+      String(a.title || "").localeCompare(String(b.title || ""), "id")
+    );
   });
 
   return filtered;
@@ -255,9 +313,23 @@ export async function fetchLiveOpenAlexDetail(pub) {
 
 export function renderDeepSearchPage(allPubs, campusSummary, state) {
   const rawF = state.deepFilters || {};
-  const f = !state.isAuthenticated && rawF.quality === "discontinued"
-    ? { ...rawF, quality: "all" }
-    : rawF;
+  const f = {
+    q: "",
+    quality: "all",
+    prodi: "",
+    fakultas: "",
+    pubYear: "",
+    citedInYear: "all",
+    minCitations: 0,
+    sort: "year_desc",
+    ...rawF,
+  };
+  if (!f.sort || f.sort === "citations_desc") f.sort = "year_desc";
+  if (!f.quality) f.quality = "all";
+  if (!f.citedInYear) f.citedInYear = "all";
+  if (!state.isAuthenticated && f.quality === "discontinued") {
+    f.quality = "all";
+  }
   const dist = campusSummary?.distributions || {};
   const prodis = Object.keys(dist.prodi || {}).sort();
   const fakultas = Object.keys(dist.fakultas || {}).sort();
@@ -341,9 +413,9 @@ export function renderDeepSearchPage(allPubs, campusSummary, state) {
         <div>
           <label class="sr-only" for="deep-sort">Urutkan Hasil Publikasi</label>
           <select id="deep-sort" class="select" aria-label="Urutkan Hasil Publikasi">
+            <option value="year_desc" ${f.sort === "year_desc" ? "selected" : ""}>Urutkan: Terbit Terbaru (Jurnal)</option>
             <option value="cites_desc" ${f.sort === "cites_desc" ? "selected" : ""}>Urutkan: Sitasi Tertinggi</option>
             <option value="cites_2024_2026" ${f.sort === "cites_2024_2026" ? "selected" : ""}>Urutkan: Sitasi 2024–2026</option>
-            <option value="year_desc" ${f.sort === "year_desc" ? "selected" : ""}>Urutkan: Terbit Terbaru</option>
             <option value="title_az" ${f.sort === "title_az" ? "selected" : ""}>Urutkan: Judul A–Z</option>
           </select>
         </div>

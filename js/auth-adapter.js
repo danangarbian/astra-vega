@@ -152,6 +152,14 @@ export async function verifyAgainstDirectory(directoryPayload, usernameInput, pa
 
 export function matchSessionToAuthor(session, authorsIndex) {
   if (!session || !Array.isArray(authorsIndex)) return null;
+  if (session.lecturer_key) {
+    const byKey = authorsIndex.find((a) => a.key && a.key === session.lecturer_key);
+    if (byKey) return byKey;
+  }
+  if (session.sinta_id) {
+    const bySinta = authorsIndex.find((a) => a.sinta_id && a.sinta_id === session.sinta_id);
+    if (bySinta) return bySinta;
+  }
   if (session.user_hash) {
     const byHash = authorsIndex.find((a) => a.user_hash && a.user_hash === session.user_hash);
     if (byHash) return byHash;
@@ -222,8 +230,14 @@ export class AstraAuthAdapter {
   canEditAuthor(authorKey, authorsIndex) {
     if (!this.isAuthenticated()) return false;
     if (this.isAdmin()) return true;
-    const matched = matchSessionToAuthor(this.getSession(), authorsIndex);
-    return Boolean(matched && matched.key === authorKey);
+    const sess = this.getSession();
+    if (sess?.lecturer_key && sess.lecturer_key === authorKey) return true;
+    if (sess?.sinta_id && sess.sinta_id === authorKey) return true;
+    const matched = matchSessionToAuthor(sess, authorsIndex);
+    return Boolean(
+      matched &&
+        (matched.key === authorKey || (matched.sinta_id && matched.sinta_id === authorKey))
+    );
   }
 
   async _loadDirectory() {

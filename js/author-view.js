@@ -334,6 +334,7 @@ export function renderAuthorDetailPage(authorData, state) {
     const sintaHref = safeHref(p.sinta_profile_url || (p.sinta_id ? `https://sinta.kemdiktisaintek.go.id/authors/profile/${p.sinta_id}` : ""));
     const pddiktiHref = safeHref(`https://pddikti.kemdiktisaintek.go.id/search/${encodeURIComponent(p.nidn || p.name || "")}`);
     const edus = authorData.educations || [];
+    const canViewEducationProofs = Boolean(state.isAuthenticated && (state.isAdmin || state.canEdit));
     const statusSrc = p.status_source || "Master LP2M";
     const isPddiktiVerified = /pddikti|disetujui/i.test(statusSrc);
 
@@ -389,18 +390,27 @@ export function renderAuthorDetailPage(authorData, state) {
           </div>
         </div>
         <div class="card">
-          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Riwayat Pendidikan &amp; Bukti Ijazah (LP2M)</span></div>
+          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} ${canViewEducationProofs ? "Riwayat Pendidikan &amp; Bukti Ijazah (LP2M)" : "Riwayat Pendidikan (LP2M)"}</span></div>
           ${
             edus.length === 0
               ? `<div class="empty-mini">Belum ada riwayat pendidikan tercatat pada basis data LP2M untuk dosen ini.</div>`
               : `<div class="pub-list">${edus
                   .map((ed) => {
-                    const links = (ed.proof_links || [])
-                      .map((l) => (safeHref(l.url) ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 13)} ${escapeHtml(l.label || "Ijazah Drive")}</a>` : ""))
-                      .join(" ");
+                    const links = canViewEducationProofs
+                      ? (ed.proof_links || [])
+                          .map((l) => {
+                            const href = safeHref(l.url);
+                            if (!href) return "";
+                            const rawLabel = String(l.label || "").trim();
+                            const linkLabel = rawLabel && !/^https?:\/\//i.test(rawLabel) ? rawLabel : "Bukti Ijazah";
+                            return `<a class="btn btn-sm" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${iconSvg("link", 13)} ${escapeHtml(linkLabel)}</a>`;
+                          })
+                          .filter(Boolean)
+                          .join(" ")
+                      : "";
                     return `<div class="pub-item">
-                      <div class="pub-title">${escapeHtml(ed.degree_level)} — ${escapeHtml(ed.institution || "-")}</div>
-                      <div class="pub-meta"><span>Prodi: ${escapeHtml(ed.study_program || "-")}</span>${ed.graduation_year ? `<span>Lulus: ${escapeHtml(ed.graduation_year)}</span>` : ""}</div>
+                      <div class="pub-title">${escapeHtml(ed.degree_level || "-")} — ${escapeHtml(ed.institution || "-")}</div>
+                      <div class="pub-meta"><span>Program Studi: ${escapeHtml(ed.study_program || "-")}</span>${ed.graduation_year ? `<span>Lulus: ${escapeHtml(ed.graduation_year)}</span>` : ""}</div>
                       ${links ? `<div class="pub-badges">${links}</div>` : ""}
                     </div>`;
                   })

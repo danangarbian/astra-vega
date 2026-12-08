@@ -108,7 +108,7 @@ const state = {
     pubYear: "",
     citedInYear: "all",
     minCitations: 0,
-    sort: "cites_desc",
+    sort: "year_desc",
   },
   deepPage: 1,
   importPreview: null,
@@ -1798,7 +1798,7 @@ function bindGlobalEvents() {
     }
 
     if (t.closest("#btn-reset-deep-filter")) {
-      state.deepFilters = { q: "", quality: "", prodi: "", fakultas: "", pubYear: "", citedInYear: "", minCitations: 0, sort: "citations_desc" };
+      state.deepFilters = { q: "", quality: "all", prodi: "", fakultas: "", pubYear: "", citedInYear: "all", minCitations: 0, sort: "year_desc" };
       state.deepPage = 1;
       announceStatus("Filter pencarian publikasi direset.");
       renderApp({ preserveFocusId: "deep-q" });
