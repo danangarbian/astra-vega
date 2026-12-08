@@ -1528,6 +1528,26 @@ export function renderPengajuanPage({
           .join("")}</div>`;
 
   return `
+    <div class="card" style="margin-bottom:14px;border-left:4px solid #1d4ed8;background:#f8fafc;" role="region" aria-label="Pintasan Hibah Eksternal MIRA">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="flex:1 1 320px;">
+          <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:2px;">
+            Mendapat Hibah Eksternal (BIMA, BRIN, Kedaireka, atau Luar Negeri)?
+          </div>
+          <div style="font-size:13px;color:#334155;">
+            Laporkan hibah eksternal dan lengkapi 5 berkas pelaksanaan BIMA langsung di Portal MIRA.
+          </div>
+        </div>
+        <a
+          class="btn btn-primary btn-sm"
+          href="https://danangarbian.github.io/astra-mira/#/hibah-eksternal"
+          target="_blank"
+          rel="noopener noreferrer"
+          id="btn-vega-mira-external-grants"
+        >${iconSvg("external", 14)} Buka Hibah Eksternal di MIRA</a>
+      </div>
+    </div>
+
     <div class="card" style="margin-bottom:16px;">
       <div class="card-title">
         <span class="card-title-text">${iconSvg("file", 16)} Formulir Pengajuan Reimburse &amp; Lapor Karya — ${escapeHtml(authorName || authorKey)}</span>
