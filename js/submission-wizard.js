@@ -1528,13 +1528,13 @@ export function renderPengajuanPage({
           .join("")}</div>`;
 
   return `
-    <div class="card" style="margin-bottom:14px;border-left:4px solid #1d4ed8;background:#f8fafc;" role="region" aria-label="Pintasan Hibah Eksternal MIRA">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-        <div style="flex:1 1 320px;">
-          <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:2px;">
+    <div class="card mira-shortcut-card" role="region" aria-label="Pintasan Hibah Eksternal MIRA">
+      <div class="mira-shortcut-inner">
+        <div class="mira-shortcut-copy">
+          <div class="mira-shortcut-title">
             Mendapat Hibah Eksternal (BIMA, BRIN, Kedaireka, atau Luar Negeri)?
           </div>
-          <div style="font-size:13px;color:#334155;">
+          <div class="mira-shortcut-desc">
             Laporkan hibah eksternal dan lengkapi 5 berkas pelaksanaan BIMA langsung di Portal MIRA.
           </div>
         </div>

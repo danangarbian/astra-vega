@@ -80,7 +80,7 @@ export function renderDonutChart(segments, { size = 156, thickness = 26, centerL
  * Render an SVG Area/Line chart for yearly publication counts.
  * @param {Record<string, number>} yearlyMap
  */
-export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, accent = "#38bdf8", stroke = "#0284c7" } = {}) {
+export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, accent = "#1b3b6f", stroke = "#1b3b6f" } = {}) {
   const entries = Object.entries(yearlyMap || {})
     .filter(([y]) => /^\d{4}$/.test(String(y)))
     .sort((a, b) => Number(a[0]) - Number(b[0]));
@@ -123,11 +123,11 @@ export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, a
   const dots = pts
     .map(
       (p) => `
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${esc(accent)}" stroke="${esc(stroke)}" stroke-width="1.5">
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#ffffff" stroke="${esc(stroke)}" stroke-width="2">
         <title>${esc(p.yr)}: ${p.val} dokumen</title>
       </circle>
-      <text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0b132b">${p.val}</text>
-      <text x="${p.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" font-size="9" fill="#475569">${esc(p.yr)}</text>
+      <text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">${p.val}</text>
+      <text x="${p.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" font-size="9" fill="#475569">${entries.length > 12 ? esc(String(p.yr).slice(-2)) : esc(p.yr)}</text>
     `
     )
     .join("");
@@ -135,7 +135,7 @@ export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, a
   return `
     <svg viewBox="0 0 ${width} ${height}" class="trend-svg" role="img" aria-label="Grafik Tren Publikasi Tahunan">
       ${gridLines}
-      ${areaPath ? `<path d="${areaPath}" fill="${esc(accent)}" fill-opacity="0.22" />` : ""}
+      ${areaPath ? `<path d="${areaPath}" fill="${esc(accent)}" fill-opacity="0.1" />` : ""}
       ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="${esc(stroke)}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ""}
       ${dots}
     </svg>
@@ -146,7 +146,7 @@ export function renderYearlyTrendChart(yearlyMap, { width = 420, height = 165, a
  * Render clean horizontal bars for Prodi / Fakultas distribution.
  * @param {Record<string, number>} distMap
  */
-export function renderHorizontalBarChart(distMap, { color = "#14b8a6" } = {}) {
+export function renderHorizontalBarChart(distMap, { color = "#1b3b6f" } = {}) {
   const entries = Object.entries(distMap || {});
   if (entries.length === 0) return `<div class="empty-mini">Data distribusi tidak tersedia.</div>`;
   const maxVal = Math.max(1, ...entries.map(([, v]) => Number(v || 0)));
@@ -177,7 +177,7 @@ export function renderHorizontalBarChart(distMap, { color = "#14b8a6" } = {}) {
  * Render an SVG Vertical Bar Chart for yearly citations or counts.
  * @param {Record<string, number>} yearlyMap
  */
-export function renderBarChartSvg(yearlyMap, { width = 460, height = 175, barColor = "#38bdf8", accentColor = "#f59e0b", unitLabel = "sitasi" } = {}) {
+export function renderBarChartSvg(yearlyMap, { width = 460, height = 175, barColor = "#1b3b6f", accentColor = "#b45309", unitLabel = "sitasi" } = {}) {
   const entries = Object.entries(yearlyMap || {})
     .filter(([y]) => /^\d{4}$/.test(String(y)))
     .sort((a, b) => Number(a[0]) - Number(b[0]));
@@ -218,7 +218,7 @@ export function renderBarChartSvg(yearlyMap, { width = 460, height = 175, barCol
         <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${esc(fill)}">
           <title>${esc(yr)}: ${val} ${esc(unitLabel)}</title>
         </rect>
-        ${val > 0 ? `<text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 4).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#0b132b">${val}</text>` : ""}
+        ${val > 0 ? `<text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 4).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">${val}</text>` : ""}
         <text x="${(bx + barW / 2).toFixed(1)}" y="${height - 7}" text-anchor="middle" font-size="9" fill="#475569">${entries.length > 12 ? esc(String(yr).slice(-2)) : esc(yr)}</text>
       `;
     })
@@ -252,7 +252,7 @@ export function renderCitationSparklineSvg(yearlyMap, { width = 96, height = 26 
       const bh = Math.max(3, (val / maxVal) * (height - 4));
       const bx = idx * slotW + (slotW - barW) / 2;
       const by = height - 2 - bh;
-      const fill = Number(yr) >= 2024 ? "#f59e0b" : "#38bdf8";
+      const fill = Number(yr) >= 2024 ? "#b45309" : "#1b3b6f";
       return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}"><title>${esc(yr)}: ${val}</title></rect>`;
     })
     .join("");

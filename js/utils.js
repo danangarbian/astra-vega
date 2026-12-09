@@ -38,7 +38,7 @@ export function initialsFromName(name) {
 
 export function avatarFallbackDataUri(name) {
   const init = initialsFromName(name).replace(/[^A-Z0-9]/g, "") || "VA";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#0b132b"/><circle cx="48" cy="48" r="45" fill="none" stroke="#e5b84b" stroke-width="3"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#e5b84b" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="32">${init}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="#edf2fa"/><circle cx="48" cy="48" r="46" fill="none" stroke="#c9d8ee" stroke-width="2"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#1b3b6f" font-family="Plus Jakarta Sans,Segoe UI,Arial,sans-serif" font-weight="700" font-size="32">${init}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -98,11 +98,12 @@ export function formatIdr(val) {
   return "Rp" + Math.round(num).toLocaleString("id-ID");
 }
 
-export function renderLyraBadges(pub) {
+export function renderLyraBadges(pub, { showDiscontinued = true } = {}) {
   const badges = [];
-  if (pub.lyra_discontinued_alert || String(pub.lyra_scopus_status).toLowerCase() === "discontinued") {
+  const isDisc = Boolean(pub.lyra_discontinued_alert || String(pub.lyra_scopus_status).toLowerCase() === "discontinued");
+  if (showDiscontinued && isDisc) {
     badges.push(`<span class="badge badge-red">${iconSvg("alert", 13)} Discontinued</span>`);
-  } else if (String(pub.lyra_scopus_status).toLowerCase() === "active") {
+  } else if (!isDisc && String(pub.lyra_scopus_status).toLowerCase() === "active") {
     badges.push(`<span class="badge badge-green">${iconSvg("check", 13)} Scopus Aktif</span>`);
   }
   const q = pub.lyra_quartile || pub.quartile_sinta || "";

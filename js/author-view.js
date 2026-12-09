@@ -29,7 +29,7 @@ export const AUTHOR_TABS = [
   { id: "ipr", label: "HKI" },
 ];
 
-function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumber ini.", showSearch = false, query = "", authorContext = null, canReimburse = false } = {}) {
+function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumber ini.", showSearch = false, query = "", authorContext = null, canReimburse = false, showDiscontinued = false } = {}) {
   const q = query.trim().toLowerCase();
   const filtered = q
     ? (items || []).filter((it) =>
@@ -59,12 +59,12 @@ function renderPubList(items, { emptyMsg = "Belum ada dokumen tercatat pada sumb
     filtered
       .map((rawPub, idx) => {
         const p = applyLiveCacheToPub(rawPub);
-        const disc = Boolean(p.lyra_discontinued_alert);
+        const disc = Boolean(showDiscontinued && p.lyra_discontinued_alert);
         const linkHref = safeHref(p.url) || safeHref(p.lyra_url) || safeHref(p.google_scholar_url);
         const gsHref = safeHref(p.google_scholar_url);
         const doiHref = p.doi ? safeHref(`https://doi.org/${p.doi}`) : null;
         const spark = renderCitationSparklineSvg(p.citations_by_year);
-        const lyraBadgesHtml = renderLyraBadges(p);
+        const lyraBadgesHtml = renderLyraBadges(p, { showDiscontinued });
         return `
           <div class="pub-item ${disc ? "disc" : ""}">
             <div class="pub-title">
@@ -151,6 +151,7 @@ export function renderAuthorDetailPage(authorData, state) {
   const ec = authorData.dashboard?.echarts || {};
   const activeTab = state.authorTab || "dashboard";
   const isLoggedIn = state.isAuthenticated;
+  const canViewDiscontinued = Boolean(isLoggedIn && (state.isAdmin || state.isOwnProfile));
 
   const avatarSrc = safeHref(p.avatar_url) || avatarFallbackDataUri(p.name);
   const fallbackUri = avatarFallbackDataUri(p.name);
@@ -158,7 +159,7 @@ export function renderAuthorDetailPage(authorData, state) {
   const tabCounts = {
     dashboard: "",
     profile: "",
-    mutation: cnt.discontinued_alerts > 0 ? `${cnt.discontinued_alerts} Peringatan` : "",
+    mutation: canViewDiscontinued && cnt.discontinued_alerts > 0 ? `${cnt.discontinued_alerts} Peringatan` : "",
     metric: (authorData.metrics_v3?.rows || []).length,
     scopus: cnt.scopus || 0,
     google: (authorData.google || []).length,
@@ -172,7 +173,7 @@ export function renderAuthorDetailPage(authorData, state) {
     <section class="author-hero">
       <div class="hero-top">
         <button type="button" class="btn btn-sm" id="btn-back-authors">← Kembali ke Direktori Dosen</button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="hero-actions">
           ${
             isLoggedIn
               ? `
@@ -185,26 +186,32 @@ export function renderAuthorDetailPage(authorData, state) {
                     : ""
                 }
               `
-              : `<span class="badge badge-gold">${iconSvg("lock", 13)} Login Dosen untuk Sunting &amp; Ekspor</span>`
+              : `<span class="badge badge-slate">${iconSvg("lock", 13)} Login Dosen untuk Sunting &amp; Ekspor</span>`
           }
         </div>
       </div>
       <div class="hero-main">
         <img class="hero-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(p.display_name)}" onerror="this.onerror=null;this.src='${escapeHtml(fallbackUri)}'" />
-        <div>
+        <div class="hero-identity">
           <h1 class="hero-name">${escapeHtml(p.display_name || p.name)}</h1>
           <div class="hero-sub">
-            ${escapeHtml(p.prodi)} • ${escapeHtml(p.fakultas)} • ${escapeHtml(p.jabfung)} (${escapeHtml(p.pendidikan || "-")})<br/>
-            SINTA ID: <b>${escapeHtml(p.sinta_id || "-")}</b> • NIDN: <b>${escapeHtml(p.nidn || "-")}</b> •
-            Status: <span class="badge ${p.active ? "badge-green" : "badge-slate"}">${escapeHtml(p.status_dosen || (p.active ? "Aktif" : "Non-Aktif"))}</span>
-            ${state.hasOverlay ? ` • <span class="badge badge-gold">Overlay Impor Lokal Aktif</span>` : ""}
+            <span>${escapeHtml(p.prodi)} · ${escapeHtml(p.fakultas)} · ${escapeHtml(p.jabfung)} (${escapeHtml(p.pendidikan || "-")})</span>
+            <span class="hero-sub-ids">
+              SINTA ID: <strong>${escapeHtml(p.sinta_id || "-")}</strong> · NIDN: <strong>${escapeHtml(p.nidn || "-")}</strong>
+              ${!p.active || (p.status_dosen && p.status_dosen !== "Aktif") ? ` · <span class="badge badge-slate">${escapeHtml(p.status_dosen || "Non-Aktif")}</span>` : ` · <span class="hero-status-active">Aktif</span>`}
+              ${state.hasOverlay ? ` · <span class="badge badge-gold">Overlay Impor Lokal Aktif</span>` : ""}
+            </span>
           </div>
-          <div class="subject-pills">
-            ${(p.subjects || []).map((s) => `<span class="subject-pill">${escapeHtml(s)}</span>`).join("")}
-          </div>
+          ${
+            (p.subjects || []).length > 0
+              ? `<div class="subject-pills">
+                   ${(p.subjects || []).map((s) => `<span class="subject-pill">${escapeHtml(s)}</span>`).join("")}
+                 </div>`
+              : ""
+          }
         </div>
         <div class="hero-kpis">
-          <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_3yr)}</strong><span>Skor SINTA 3Th</span></div>
+          <div class="hero-kpi"><strong class="hero-kpi-primary">${formatNum(sc.sinta_score_3yr)}</strong><span>Skor SINTA 3Th</span></div>
           <div class="hero-kpi"><strong>${formatNum(sc.sinta_score_overall)}</strong><span>Skor Total</span></div>
           <div class="hero-kpi"><strong>#${Number(p.affil_rank_3yr || 0)}</strong><span>Peringkat 3Th</span></div>
         </div>
@@ -231,10 +238,10 @@ export function renderAuthorDetailPage(authorData, state) {
     const qPie = ec.quartile_pie || {};
     const trendInfo = buildYearlyTrendFallback(authorData);
     const indexDefs = [
-      { id: "scopus", title: "Scopus", tab: "scopus", data: st.scopus || {}, color: "#f59e0b" },
-      { id: "wos", title: "Web of Science", tab: "wos", data: st.wos || {}, color: "#38bdf8" },
-      { id: "garuda", title: "Garuda", tab: "garuda", data: { article: (authorData.garuda || []).length, citation: 0, cited_document: 0, h_index: "-", i10_index: "-", g_index: "-" }, color: "#14b8a6" },
-      { id: "gscholar", title: "Google Scholar", tab: "google", data: st.gscholar || {}, color: "#a78bfa" },
+      { id: "scopus", title: "Scopus", tab: "scopus", data: st.scopus || {}, color: "#b45309" },
+      { id: "wos", title: "Web of Science", tab: "wos", data: st.wos || {}, color: "#1b3b6f" },
+      { id: "garuda", title: "Garuda", tab: "garuda", data: { article: (authorData.garuda || []).length, citation: 0, cited_document: 0, h_index: "-", i10_index: "-", g_index: "-" }, color: "#0f766e" },
+      { id: "gscholar", title: "Google Scholar", tab: "google", data: st.gscholar || {}, color: "#64748b" },
     ];
 
     const discCnt = Number(cnt.discontinued_alerts || 0);
@@ -247,11 +254,15 @@ export function renderAuthorDetailPage(authorData, state) {
           <div class="index-stat-row"><span>Skor SINTA Total</span><strong>${formatNum(sc.sinta_score_overall)}</strong></div>
           <div class="index-stat-row"><span>Skor Afiliasi (Total / 3Th)</span><strong>${formatNum(sc.affil_score)} / ${formatNum(sc.affil_score_3yr)}</strong></div>
           <div class="index-stat-row"><span>Publikasi Terdeduplikasi</span><strong>${Number(cnt.merged_publications || 0)}</strong></div>
-          <div class="index-stat-row">
-            <span>Audit Scopus Discontinued</span>
-            <strong style="color:${discCnt > 0 ? "#991b1b" : "#166534"}">${discCnt > 0 ? `${discCnt} Peringatan` : "Bersih"}</strong>
-          </div>
-          <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
+          ${
+            canViewDiscontinued
+              ? `<div class="index-stat-row">
+                   <span>Audit Scopus Discontinued</span>
+                   <strong style="color:${discCnt > 0 ? "var(--crimson)" : "var(--emerald)"}">${discCnt > 0 ? `${discCnt} Peringatan` : "Bersih"}</strong>
+                 </div>`
+              : ""
+          }
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
             ${
               p.sinta_profile_url && safeHref(p.sinta_profile_url)
                 ? `<a class="btn btn-sm" href="${escapeHtml(safeHref(p.sinta_profile_url))}" target="_blank" rel="noopener noreferrer">${iconSvg("globe", 14)} Buka Profil Resmi SINTA</a>`
@@ -265,10 +276,10 @@ export function renderAuthorDetailPage(authorData, state) {
           ${indexDefs
             .map(
               (idx) => `
-              <div class="index-card" style="border-top:3px solid ${idx.color}">
+              <div class="index-card">
                 <div class="index-card-head">
-                  <span>${escapeHtml(idx.title)}</span>
-                  <button type="button" class="btn btn-sm" data-author-tab="${idx.tab}">Lihat Daftar →</button>
+                  <span class="index-card-title"><span class="index-dot" style="background:${idx.color}" aria-hidden="true"></span>${escapeHtml(idx.title)}</span>
+                  <button type="button" class="btn btn-sm" data-author-tab="${idx.tab}">Lihat Daftar</button>
                 </div>
                 <div class="index-stat-row"><span>Total Dokumen</span><strong>${escapeHtml(idx.data.article ?? 0)}</strong></div>
                 <div class="index-stat-row"><span>Sitasi</span><strong>${escapeHtml(idx.data.citation ?? 0)}</strong></div>
@@ -294,15 +305,15 @@ export function renderAuthorDetailPage(authorData, state) {
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px;">
+      <div class="card" style="margin-bottom:20px;">
         <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Distribusi Kuartil Scopus (SINTA)</span></div>
         ${renderDonutChart(
           [
-            { label: "Q1", value: qPie.Q1 || 0, color: "#34d399" },
-            { label: "Q2", value: qPie.Q2 || 0, color: "#38bdf8" },
-            { label: "Q3", value: qPie.Q3 || 0, color: "#f59e0b" },
-            { label: "Q4", value: qPie.Q4 || 0, color: "#fb7185" },
-            { label: "No-Q", value: qPie["No-Q"] || 0, color: "#a78bfa" },
+            { label: "Q1", value: qPie.Q1 || 0, color: "#0f766e" },
+            { label: "Q2", value: qPie.Q2 || 0, color: "#1b3b6f" },
+            { label: "Q3", value: qPie.Q3 || 0, color: "#b45309" },
+            { label: "Q4", value: qPie.Q4 || 0, color: "#b91c1c" },
+            { label: "No-Q", value: qPie["No-Q"] || 0, color: "#64748b" },
           ],
           { centerLabel: "Scopus" }
         )}
@@ -311,7 +322,7 @@ export function renderAuthorDetailPage(authorData, state) {
       <div class="card">
         <div class="card-title">
           <span class="card-title-text">${iconSvg("file", 16)} Ringkasan Penelitian (${(authorData.researches || []).length}) &amp; Pengabdian Masyarakat (${(authorData.services || []).length}) — LP2M &amp; SINTA</span>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-sm ${state.showProjectsPanel === "researches" ? "btn-primary" : ""}" data-toggle-proj="researches" aria-pressed="${state.showProjectsPanel === "researches" ? "true" : "false"}">Penelitian (${(authorData.researches || []).length})</button>
             <button type="button" class="btn btn-sm ${state.showProjectsPanel === "services" ? "btn-primary" : ""}" data-toggle-proj="services" aria-pressed="${state.showProjectsPanel === "services" ? "true" : "false"}">PkM (${(authorData.services || []).length})</button>
           </div>
@@ -321,11 +332,11 @@ export function renderAuthorDetailPage(authorData, state) {
             ? renderProjectsBlock(authorData.researches, "Penelitian")
             : state.showProjectsPanel === "services"
               ? renderProjectsBlock(authorData.services, "Pengabdian Masyarakat (PkM)")
-              : `<div class="kpi-grid" style="margin-bottom:0;">
-                   <div class="kpi-card"><div class="kpi-lbl">Penelitian Tercatat</div><div class="kpi-val">${(authorData.researches || []).length}</div><div class="kpi-sub">Pilih Penelitian untuk daftar &amp; bukti Drive</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">Pengabdian (PkM)</div><div class="kpi-val">${(authorData.services || []).length}</div><div class="kpi-sub">Pilih PkM untuk daftar &amp; bukti Drive</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">Buku &amp; Monograf</div><div class="kpi-val">${(authorData.books || []).length}</div><div class="kpi-sub">Tab Buku</div></div>
-                   <div class="kpi-card"><div class="kpi-lbl">HKI &amp; Rekognisi</div><div class="kpi-val">${(authorData.iprs || []).length} / ${(authorData.recognitions || []).length}</div><div class="kpi-sub">Tab HKI &amp; Mutasi</div></div>
+              : `<div class="summary-metrics-strip">
+                   <div class="summary-metric-cell"><span class="summary-metric-lbl">Penelitian Tercatat</span><strong class="summary-metric-val">${(authorData.researches || []).length}</strong><span class="summary-metric-sub">Klik tombol Penelitian untuk daftar</span></div>
+                   <div class="summary-metric-cell"><span class="summary-metric-lbl">Pengabdian (PkM)</span><strong class="summary-metric-val">${(authorData.services || []).length}</strong><span class="summary-metric-sub">Klik tombol PkM untuk daftar</span></div>
+                   <div class="summary-metric-cell"><span class="summary-metric-lbl">Buku &amp; Monograf</span><strong class="summary-metric-val">${(authorData.books || []).length}</strong><span class="summary-metric-sub">Lihat tab Buku</span></div>
+                   <div class="summary-metric-cell"><span class="summary-metric-lbl">HKI &amp; Rekognisi</span><strong class="summary-metric-val">${(authorData.iprs || []).length} / ${(authorData.recognitions || []).length}</strong><span class="summary-metric-sub">Lihat tab HKI &amp; Mutasi</span></div>
                  </div>`
         }
       </div>
@@ -425,7 +436,7 @@ export function renderAuthorDetailPage(authorData, state) {
     const extImports = mut.extension_imports || [];
     const recs = authorData.recognitions || [];
     bodyHtml = `
-      <div class="charts-two-col">
+      <div class="${canViewDiscontinued ? "charts-two-col" : ""}" style="${canViewDiscontinued ? "" : "margin-bottom:20px;"}">
         <div class="card">
           <div class="card-title"><span class="card-title-text">${iconSvg("refresh", 16)} Riwayat Sinkronisasi &amp; Verifikasi</span></div>
           <div class="index-stat-row"><span>Status SINTA Live</span><strong>${mut.sinta_harvested ? `Tersinkron (${escapeHtml(mut.sinta_harvested_at)})` : "Tidak tersedia / Tanpa SINTA ID"}</strong></div>
@@ -433,6 +444,13 @@ export function renderAuthorDetailPage(authorData, state) {
           <div class="index-stat-row"><span>Referensi LYRA</span><strong>${escapeHtml(mut.lyra_source || "-")}</strong></div>
           <div class="index-stat-row"><span>Status Dosen / Akreditasi</span><strong>${escapeHtml(p.status_dosen || "-")} / ${escapeHtml(p.akre_2025 || "-")}</strong></div>
           <div class="index-stat-row"><span>Homebase Terverifikasi</span><strong>${escapeHtml(p.prodi)} (${escapeHtml(p.fakultas)})</strong></div>
+          ${
+            !canViewDiscontinued
+              ? `<div class="alert-box info" role="note" style="margin-top:12px;">
+                   ${iconSvg("lock", 14)} Rincian audit kepatuhan jurnal internal bersifat privat dan hanya ditampilkan kepada dosen pemilik profil serta Admin LP2M.
+                 </div>`
+              : ""
+          }
           ${
             state.hasOverlay
               ? `<div class="alert-box ok" role="status" style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -442,21 +460,25 @@ export function renderAuthorDetailPage(authorData, state) {
               : ""
           }
         </div>
-        <div class="card">
-          <div class="card-title"><span class="card-title-text">${iconSvg("alert", 16)} Temuan Jurnal Discontinued (${discAlerts.length})</span></div>
-          ${
-            discAlerts.length === 0
-              ? `<div class="alert-box ok">${iconSvg("check", 14)} Tidak ada publikasi pada jurnal berstatus Discontinued.</div>`
-              : `<div class="pub-list">${discAlerts
-                  .map(
-                    (d) => `<div class="pub-item disc">
-                      <div class="pub-title">${escapeHtml(d.title)}</div>
-                      <div class="pub-meta"><span>${escapeHtml(d.venue)}</span><span>ISSN: ${escapeHtml(d.lyra_issn || "-")}</span><span>Tahun: ${escapeHtml(d.year || "-")}</span></div>
-                    </div>`
-                  )
-                  .join("")}</div>`
-          }
-        </div>
+        ${
+          canViewDiscontinued
+            ? `<div class="card">
+                 <div class="card-title"><span class="card-title-text">${iconSvg("alert", 16)} Temuan Jurnal Discontinued (${discAlerts.length})</span></div>
+                 ${
+                   discAlerts.length === 0
+                     ? `<div class="alert-box ok">${iconSvg("check", 14)} Tidak ada publikasi pada jurnal berstatus Discontinued.</div>`
+                     : `<div class="pub-list">${discAlerts
+                         .map(
+                           (d) => `<div class="pub-item disc">
+                             <div class="pub-title">${escapeHtml(d.title)}</div>
+                             <div class="pub-meta"><span>${escapeHtml(d.venue)}</span><span>ISSN: ${escapeHtml(d.lyra_issn || "-")}</span><span>Tahun: ${escapeHtml(d.year || "-")}</span></div>
+                           </div>`
+                         )
+                         .join("")}</div>`
+                 }
+               </div>`
+            : ""
+        }
       </div>
 
       <div class="card" style="margin-bottom:16px;">
@@ -583,16 +605,16 @@ export function renderAuthorDetailPage(authorData, state) {
     `;
   } else if (activeTab === "scopus") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("file", 16)} Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</span></div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("file", 16)} Dokumen Scopus (${(authorData.scopus || []).length} ditampilkan • ${cnt.scopus || 0} total SINTA)</span></div>${renderPubList(authorData.scopus, { emptyMsg: "Belum ada dokumen Scopus untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit), showDiscontinued: canViewDiscontinued })}</div>`;
   } else if (activeTab === "google") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Google Scholar &amp; Publikasi Terpadu (${(authorData.google || []).length})</span></div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Google Scholar &amp; Publikasi Terpadu (${(authorData.google || []).length})</span></div>${renderPubList(authorData.google, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Tidak ada publikasi cocok pada tab Google Scholar.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit), showDiscontinued: canViewDiscontinued })}</div>`;
   } else if (activeTab === "wos") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("globe", 16)} Dokumen Web of Science (${(authorData.wos || []).length})</span></div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("globe", 16)} Dokumen Web of Science (${(authorData.wos || []).length})</span></div>${renderPubList(authorData.wos, { emptyMsg: "Belum ada dokumen Web of Science untuk dosen ini.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit), showDiscontinued: canViewDiscontinued })}</div>`;
   } else if (activeTab === "garuda") {
     const authorCtx = { name: p.name || "", display_name: p.display_name || p.name || "" };
-    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Artikel Garuda (${(authorData.garuda || []).length})</span></div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit) })}</div>`;
+    bodyHtml = `<div class="card"><div class="card-title"><span class="card-title-text">${iconSvg("book", 16)} Artikel Garuda (${(authorData.garuda || []).length})</span></div>${renderPubList(authorData.garuda, { showSearch: true, query: state.authorTabSearch || "", emptyMsg: "Belum ada artikel Garuda tercatat.", authorContext: authorCtx, canReimburse: Boolean(state.canEdit), showDiscontinued: canViewDiscontinued })}</div>`;
   } else if (activeTab === "book") {
     const books = authorData.books || [];
     const localBanner = state.hasLocalEdits && !state.isAdmin

@@ -178,6 +178,7 @@ function openModal(modalOrId, triggerEl = null, focusSelector = null) {
   if (existingIdx >= 0) modalStack.splice(existingIdx, 1);
   modalStack.push({ el: modal, trigger: trig });
   modal.classList.remove("hidden");
+  document.body?.classList.add("modal-open");
   const focusTarget =
     (focusSelector ? modal.querySelector(focusSelector) : null) ||
     getFocusableElements(modal)[0] ||
@@ -200,6 +201,9 @@ function closeModal(modalOrId, { restoreFocus = true } = {}) {
   let entry = null;
   if (idx >= 0) {
     entry = modalStack.splice(idx, 1)[0];
+  }
+  if (modalStack.length === 0) {
+    document.body?.classList.remove("modal-open");
   }
   if (restoreFocus && entry?.trigger instanceof HTMLElement && entry.trigger.isConnected) {
     entry.trigger.focus();
@@ -242,30 +246,6 @@ function resolveConfirmDialog(accepted) {
   pendingConfirmResolve = null;
   closeModal(modal, { restoreFocus: true });
   if (res) res(Boolean(accepted));
-}
-
-function openSidebar() {
-  const sidebar = document.getElementById("vega-sidebar");
-  const scrim = document.getElementById("sidebar-scrim");
-  const toggle = document.getElementById("btn-menu-toggle");
-  sidebar?.classList.add("open");
-  scrim?.classList.remove("hidden");
-  scrim?.classList.add("open");
-  if (toggle) toggle.setAttribute("aria-expanded", "true");
-  document.getElementById("btn-close-sidebar")?.focus();
-}
-
-function closeSidebar({ restoreFocus = false } = {}) {
-  const sidebar = document.getElementById("vega-sidebar");
-  const scrim = document.getElementById("sidebar-scrim");
-  const toggle = document.getElementById("btn-menu-toggle");
-  sidebar?.classList.remove("open");
-  scrim?.classList.remove("open");
-  scrim?.classList.add("hidden");
-  if (toggle) toggle.setAttribute("aria-expanded", "false");
-  if (restoreFocus && toggle instanceof HTMLElement) {
-    toggle.focus();
-  }
 }
 
 function isPengajuanDraftDirty() {
@@ -356,6 +336,21 @@ async function loadAuthorProfile(key) {
   };
 }
 
+export function getCurrentUserAuthorKey() {
+  if (!auth.isAuthenticated() || auth.isAdmin()) return "";
+  const sess = auth.getSession();
+  const baseList = applyAdminDraftToIndex(state.authorsIndex || []);
+  const matched = matchSessionToAuthor(sess, baseList);
+  return matched?.key ? String(matched.key) : "";
+}
+
+export function canViewAuthorDiscontinued(authorKey) {
+  if (!auth.isAuthenticated()) return false;
+  if (auth.isAdmin()) return true;
+  const ownKey = getCurrentUserAuthorKey();
+  return Boolean(ownKey && String(authorKey || "") === ownKey);
+}
+
 function getFilteredAuthors() {
   const f = state.filters;
   const q = f.q.trim().toLowerCase();
@@ -364,7 +359,7 @@ function getFilteredAuthors() {
     if (f.prodi && a.prodi !== f.prodi) return false;
     if (f.fakultas && a.fakultas !== f.fakultas) return false;
     if (f.jabfung && a.jabfung !== f.jabfung) return false;
-    if (f.onlyDiscontinued && Number(a.counts?.discontinued_alerts || 0) <= 0) return false;
+    if (auth.isAdmin() && f.onlyDiscontinued && Number(a.counts?.discontinued_alerts || 0) <= 0) return false;
     if (q) {
       const hay = `${a.display_name || ""} ${a.name || ""} ${a.sinta_id || ""} ${a.gscholar_id || ""} ${a.nidn || ""} ${a.prodi || ""} ${(a.subjects || []).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -458,30 +453,30 @@ function renderLecturerWorkspaceCard() {
 
   return `
     <section class="card lecturer-workspace-card" id="lecturer-workspace-card">
-      <div class="card-title" style="margin-bottom:4px;">
+      <div class="card-title" style="margin-bottom:8px;">
         <span class="card-title-text">${iconSvg("user", 16)} Meja Kerja Saya — Halo, ${escapeHtml(matched.display_name || matched.name)}</span>
         <span class="badge badge-teal">${escapeHtml(matched.prodi)} · ${escapeHtml(matched.fakultas)}</span>
       </div>
-      <div class="workspace-kpis">
-        <div class="workspace-kpi">
-          <div class="workspace-kpi-lbl">Publikasi Saya</div>
-          <div class="workspace-kpi-val">${formatNum(c.merged_publications || 0)}</div>
-          <div class="kpi-sub">Scopus: ${Number(c.scopus || 0)} · GS: ${Number(c.gs || 0)}</div>
+      <div class="summary-metrics-strip workspace-kpis-strip">
+        <div class="summary-metric-cell">
+          <span class="summary-metric-lbl">Publikasi Saya</span>
+          <strong class="summary-metric-val">${formatNum(c.merged_publications || 0)}</strong>
+          <span class="summary-metric-sub">Scopus: ${Number(c.scopus || 0)} · GS: ${Number(c.gs || 0)}</span>
         </div>
-        <div class="workspace-kpi">
-          <div class="workspace-kpi-lbl">Sitasi</div>
-          <div class="workspace-kpi-val">${escapeHtml(citeMain)}</div>
-          <div class="kpi-sub">${escapeHtml(citeSub)}</div>
+        <div class="summary-metric-cell">
+          <span class="summary-metric-lbl">Sitasi</span>
+          <strong class="summary-metric-val">${escapeHtml(citeMain)}</strong>
+          <span class="summary-metric-sub">${escapeHtml(citeSub)}</span>
         </div>
-        <div class="workspace-kpi">
-          <div class="workspace-kpi-lbl">Skor SINTA</div>
-          <div class="workspace-kpi-val">${formatNum(matched.sinta_score_overall || 0)} <small style="font-size:12px;color:var(--astra-text-muted);">/ ${formatNum(matched.sinta_score_3yr || 0)}</small></div>
-          <div class="kpi-sub">Total / 3Th (#${Number(matched.affil_rank_3yr || 0)})</div>
+        <div class="summary-metric-cell">
+          <span class="summary-metric-lbl">Skor SINTA</span>
+          <strong class="summary-metric-val">${formatNum(matched.sinta_score_overall || 0)} <small class="metric-inline-sub">/ ${formatNum(matched.sinta_score_3yr || 0)}</small></strong>
+          <span class="summary-metric-sub">Total / 3Th (#${Number(matched.affil_rank_3yr || 0)})</span>
         </div>
-        <div class="workspace-kpi">
-          <div class="workspace-kpi-lbl">Audit Discontinued</div>
-          <div class="workspace-kpi-val" style="color:${discCount > 0 ? "#991b1b" : "#166534"}">${discCount > 0 ? `${discCount} Artikel` : "Bersih"}</div>
-          <div class="kpi-sub">${discCount > 0 ? "Periksa tab Mutasi di profil" : "Tidak ada temuan"}</div>
+        <div class="summary-metric-cell">
+          <span class="summary-metric-lbl">Audit Discontinued</span>
+          <strong class="summary-metric-val" style="color:${discCount > 0 ? "var(--crimson)" : "var(--emerald)"}">${discCount > 0 ? `${discCount} Artikel` : "Bersih"}</strong>
+          <span class="summary-metric-sub">${discCount > 0 ? "Periksa tab Mutasi di profil" : "Tidak ada temuan"}</span>
         </div>
       </div>
       <div class="workspace-actions">
@@ -497,16 +492,16 @@ function renderLecturerWorkspaceCard() {
 
 function buildAcademicRankSegments(jabfungMap) {
   const palette = {
-    Profesor: "#f59e0b",
-    "Lektor Kepala": "#34d399",
-    Lektor: "#38bdf8",
-    "Asisten Ahli": "#14b8a6",
-    "Tenaga Pengajar": "#a78bfa",
+    Profesor: "#b45309",
+    "Lektor Kepala": "#0f766e",
+    Lektor: "#1b3b6f",
+    "Asisten Ahli": "#334155",
+    "Tenaga Pengajar": "#64748b",
   };
   return Object.entries(jabfungMap || {}).map(([label, value], idx) => ({
     label,
     value,
-    color: palette[label] || ["#a78bfa", "#fb7185", "#f59e0b", "#38bdf8"][idx % 4],
+    color: palette[label] || ["#1b3b6f", "#0f766e", "#b45309", "#64748b", "#991b1b"][idx % 5],
   }));
 }
 
@@ -517,19 +512,29 @@ function renderAllAuthorsPage() {
   const fakultas = Object.keys(dist.fakultas || {}).sort();
   const jabfungs = Object.keys(dist.jabatan_fungsional || {});
   const isLoggedIn = auth.isAuthenticated();
-  const f = !isLoggedIn && state.filters.onlyDiscontinued
+  const isAdmin = auth.isAdmin();
+  const ownKey = getCurrentUserAuthorKey();
+  const ownAuthor = ownKey ? applyAdminDraftToIndex(state.authorsIndex).find((a) => a.key === ownKey) : null;
+  const ownDiscCount = Number(ownAuthor?.counts?.discontinued_alerts || 0);
+  const f = !isAdmin && state.filters.onlyDiscontinued
     ? { ...state.filters, onlyDiscontinued: false }
     : state.filters;
   const filtered = getFilteredAuthors();
   const sideStats = computeAuthorsSideStats(filtered);
   const scopeBadgeText = buildAuthorsScopeBadge(f, sideStats.totalAuthors);
   const workspaceHtml = renderLecturerWorkspaceCard();
+  const hasActiveFilter = Boolean(
+    String(f.q || "").trim() || f.prodi || f.fakultas || f.jabfung || f.onlyDiscontinued || (f.sort && f.sort !== "score_3yr")
+  );
 
   const listHtml =
     filtered.length === 0
-      ? `<div class="card empty-mini">
-           <div>Tidak ada dosen yang cocok dengan filter pencarian saat ini.</div>
-           <button type="button" class="btn btn-sm btn-primary" id="btn-reset-authors-filter">${iconSvg("reset", 14)} Reset Filter Pencarian</button>
+      ? `<div class="empty-state">
+           <h2 class="empty-title">Tidak ada dosen yang cocok</h2>
+           <p class="empty-desc">Ubah kata kunci pencarian atau setel ulang filter Program Studi, Fakultas, atau Jabatan Fungsional.</p>
+           <div class="empty-actions">
+             <button type="button" class="btn btn-sm btn-primary" id="btn-reset-authors-filter">${iconSvg("reset", 14)} Reset Filter Pencarian</button>
+           </div>
          </div>`
       : filtered
           .map((a) => {
@@ -537,30 +542,45 @@ function renderAllAuthorsPage() {
             const disc = Number(c.discontinued_alerts || 0);
             const fallback = avatarFallbackDataUri(a.name);
             const src = safeHref(a.avatar_url) || fallback;
+            const statusChips = [];
+            if (!a.active) {
+              statusChips.push(`<span class="badge badge-slate">Non-Aktif</span>`);
+            }
+            if (canViewAuthorDiscontinued(a.key) && disc > 0) {
+              statusChips.push(`<span class="badge badge-red">${iconSvg("alert", 12)} ${disc} Discontinued</span>`);
+            }
             return `
               <article class="author-card">
                 <img class="author-avatar" src="${escapeHtml(src)}" alt="${escapeHtml(a.display_name)}" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtml(fallback)}'" />
-                <div>
-                  <button type="button" class="author-name-btn" data-open-author="${escapeHtml(a.key)}">${escapeHtml(a.display_name || a.name)}</button>
-                  <div class="author-meta">
-                    <span>${iconSvg("building", 13)} ${escapeHtml(a.prodi)} (${escapeHtml(a.fakultas)})</span>
-                    <span>· ${escapeHtml(a.jabfung)}</span>
-                    <span>· SINTA ID: <b>${escapeHtml(a.sinta_id || "-")}</b></span>
-                    <span>· NIDN: <b>${escapeHtml(a.nidn || "-")}</b></span>
-                    <span>· Scopus ${Number(c.scopus || 0)} · Garuda ${Number(c.garuda || 0)} · GS ${Number(c.gs || 0)}</span>
+                <div class="author-info">
+                  <div class="author-name-row">
+                    <button type="button" class="author-name-btn" data-open-author="${escapeHtml(a.key)}">${escapeHtml(a.display_name || a.name)}</button>
+                    ${statusChips.length ? `<div class="author-badges">${statusChips.join("")}</div>` : ""}
                   </div>
-                  <div class="author-badges">
-                    <span class="badge ${a.active ? "badge-green" : "badge-slate"}">${a.active ? "Aktif" : "Non-Aktif"}</span>
-                    ${a.verified ? `<span class="badge badge-gold">Terverifikasi SINTA</span>` : `<span class="badge badge-slate">Belum Ada SINTA ID</span>`}
-                    ${isLoggedIn && disc > 0 ? `<span class="badge badge-red">${iconSvg("alert", 12)} ${disc} Discontinued</span>` : ""}
+                  <div class="author-meta-primary">
+                    <span>${escapeHtml(a.prodi)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>${escapeHtml(a.fakultas)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>${escapeHtml(a.jabfung)}</span>
+                  </div>
+                  <div class="author-meta-secondary">
+                    <span>Scopus <strong>${Number(c.scopus || 0)}</strong> · Garuda <strong>${Number(c.garuda || 0)}</strong> · Google Scholar <strong>${Number(c.gs || 0)}</strong></span>
+                    <span class="author-id-sub">SINTA ${escapeHtml(a.sinta_id || "-")}${a.verified ? " · Terverifikasi" : ""}</span>
                   </div>
                 </div>
                 <div class="author-scores">
-                  <div class="score-box">
-                    <div class="score-item"><strong>${formatNum(a.sinta_score_3yr)}</strong><span>Skor 3Th</span></div>
-                    <div class="score-item"><strong>${formatNum(a.sinta_score_overall)}</strong><span>Total</span></div>
+                  <div class="score-metrics">
+                    <div class="score-metric">
+                      <strong class="score-val-primary">${formatNum(a.sinta_score_3yr)}</strong>
+                      <span>Skor 3Th</span>
+                    </div>
+                    <div class="score-metric">
+                      <strong class="score-val-secondary">${formatNum(a.sinta_score_overall)}</strong>
+                      <span>Skor Total</span>
+                    </div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(a.key)}">Buka Profil (10 Tab) →</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-open-author="${escapeHtml(a.key)}">Lihat Profil</button>
                 </div>
               </article>
             `;
@@ -569,88 +589,105 @@ function renderAllAuthorsPage() {
 
   return `
     ${workspaceHtml}
-    <div class="authors-layout">
-      <div>
-        <div class="card" style="margin-bottom:14px;">
-          <div class="filter-bar">
-            <div>
-              <label class="sr-only" for="filter-q">Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang</label>
-              <input id="filter-q" class="input" type="search" aria-label="Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang" placeholder="Cari Nama, SINTA ID, NIDN, Prodi, atau Bidang..." value="${escapeHtml(f.q)}" />
-            </div>
-            <div>
-              <label class="sr-only" for="filter-prodi">Filter Program Studi</label>
-              <select id="filter-prodi" class="select" aria-label="Filter Program Studi">
-                <option value="">Semua Prodi (${prodis.length})</option>
-                ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label class="sr-only" for="filter-fakultas">Filter Fakultas</label>
-              <select id="filter-fakultas" class="select" aria-label="Filter Fakultas">
-                <option value="">Semua Fakultas</option>
-                ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label class="sr-only" for="filter-jabfung">Filter Jabatan Fungsional</label>
-              <select id="filter-jabfung" class="select" aria-label="Filter Jabatan Fungsional">
-                <option value="">Semua Jabfung</option>
-                ${jabfungs.map((jf) => `<option value="${escapeHtml(jf)}" ${f.jabfung === jf ? "selected" : ""}>${escapeHtml(jf)}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label class="sr-only" for="filter-sort">Urutkan Daftar Dosen</label>
-              <select id="filter-sort" class="select" aria-label="Urutkan Daftar Dosen">
-                <option value="score_3yr" ${f.sort === "score_3yr" ? "selected" : ""}>Urutkan: Skor 3Th</option>
-                <option value="score_overall" ${f.sort === "score_overall" ? "selected" : ""}>Urutkan: Skor Total</option>
-                <option value="scopus_docs" ${f.sort === "scopus_docs" ? "selected" : ""}>Urutkan: Dokumen Scopus</option>
-                <option value="h_scopus" ${f.sort === "h_scopus" ? "selected" : ""}>Urutkan: H-Index Scopus</option>
-                <option value="name_az" ${f.sort === "name_az" ? "selected" : ""}>Urutkan: Nama A–Z</option>
-              </select>
-            </div>
-          </div>
-          <div class="filter-subrow">
-            ${
-              isLoggedIn
-                ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                     <input type="checkbox" id="filter-disc" ${f.onlyDiscontinued ? "checked" : ""} />
-                     <span>Hanya tampilkan dosen dengan Discontinued Alert</span>
-                   </label>`
-                : `<span class="badge badge-slate">Mode Publik — Pilih profil dosen atau Pencarian Publikasi untuk sitasi artikel</span>`
-            }
-            <span aria-live="polite">Menampilkan <b>${filtered.length}</b> dari <b>${state.authorsIndex.length}</b> dosen ITB Asia Malang</span>
-          </div>
-        </div>
-        <div class="author-list">${listHtml}</div>
-      </div>
 
-      <aside class="side-stack" id="authors-side-summary">
-        <div class="badge badge-blue" id="authors-scope-badge" style="align-self:flex-start;padding:6px 11px;font-size:12px;white-space:normal;line-height:1.35;">${escapeHtml(scopeBadgeText)}</div>
-        <div class="kpi-card">
-          <div class="kpi-lbl">Total Peneliti</div>
-          <div class="kpi-val" id="side-total-authors">${sideStats.totalAuthors}</div>
-          <div class="kpi-sub">${sideStats.withSinta} ber-SINTA ID · ${sideStats.activeCount} Aktif</div>
+    <section class="scope-summary-strip" id="authors-side-summary" aria-label="Ringkasan Cakupan Direktori">
+      <div class="scope-summary-top">
+        <div class="scope-badge-wrap">
+          <span class="scope-pill" id="authors-scope-badge">${escapeHtml(scopeBadgeText)}</span>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-lbl">Total Publikasi Terdeduplikasi</div>
-          <div class="kpi-val" id="side-total-pubs">${formatNum(sideStats.mergedPublications)}</div>
-          <div class="kpi-sub">Scopus: ${formatNum(sideStats.scopus)} · Garuda: ${formatNum(sideStats.garuda)} · GS: ${formatNum(sideStats.gs)}</div>
+        <div class="scope-metrics-inline">
+          <div class="scope-metric">
+            <span class="scope-metric-lbl">Total Peneliti</span>
+            <strong class="scope-metric-val" id="side-total-authors">${sideStats.totalAuthors}</strong>
+            <span class="scope-metric-sub">${sideStats.withSinta} ber-SINTA · ${sideStats.activeCount} Aktif</span>
+          </div>
+          <div class="scope-metric">
+            <span class="scope-metric-lbl">Publikasi Terverifikasi</span>
+            <strong class="scope-metric-val" id="side-total-pubs">${formatNum(sideStats.mergedPublications)}</strong>
+            <span class="scope-metric-sub">Scopus ${formatNum(sideStats.scopus)} · Garuda ${formatNum(sideStats.garuda)} · GS ${formatNum(sideStats.gs)}</span>
+          </div>
+          ${
+            isAdmin
+              ? `<button type="button" class="scope-alert-btn" id="card-goto-disc">
+                   ${iconSvg("alert", 14)}
+                   <span><strong>${sideStats.discontinuedAlerts}</strong> Discontinued Alerts · Lihat Audit</span>
+                 </button>`
+              : isLoggedIn && ownKey
+                ? `<button type="button" class="scope-alert-btn" id="card-goto-disc">
+                     ${iconSvg("alert", 14)}
+                     <span>Audit Discontinued Saya: <strong>${ownDiscCount}</strong></span>
+                   </button>`
+                : ""
+          }
         </div>
+      </div>
+      <details class="disclosure-panel scope-disclosure">
+        <summary>Lihat Distribusi Peringkat Akademik (Jabfung)</summary>
+        <div class="scope-disclosure-body">
+          ${renderDonutChart(buildAcademicRankSegments(sideStats.jabfung), { size: 144, thickness: 24, centerLabel: "Dosen" })}
+        </div>
+      </details>
+    </section>
+
+    <section class="filter-panel" aria-label="Pencarian dan Filter Dosen">
+      <div class="search-row">
+        <label class="sr-only" for="filter-q">Cari nama dosen, program studi, NIDN, atau bidang kepakaran</label>
+        <input id="filter-q" class="search-input" type="search" aria-label="Cari nama dosen, program studi, NIDN, atau bidang kepakaran" placeholder="Cari nama dosen, program studi, NIDN, atau bidang kepakaran..." value="${escapeHtml(f.q)}" />
         ${
-          isLoggedIn
-            ? `<button type="button" class="kpi-card alert" style="cursor:pointer;text-align:left;border-width:1px;" id="card-goto-disc">
-                 <div class="kpi-lbl">${iconSvg("alert", 13)} Discontinued Alerts (Scopus)</div>
-                 <div class="kpi-val">${sideStats.discontinuedAlerts}</div>
-                 <div class="kpi-sub">Lihat audit jurnal Discontinued →</div>
-               </button>`
+          hasActiveFilter
+            ? `<button type="button" class="btn btn-outline" id="btn-reset-authors-inline">Reset</button>`
             : ""
         }
-        <div class="card">
-          <div class="card-title"><span class="card-title-text">${iconSvg("award", 16)} Peringkat Akademik (Jabfung)</span></div>
-          ${renderDonutChart(buildAcademicRankSegments(sideStats.jabfung), { size: 142, thickness: 24, centerLabel: "Dosen" })}
-        </div>
-      </aside>
-    </div>
+      </div>
+
+      <div class="filter-grid">
+        <label class="filter-field" for="filter-prodi">
+          <span>Program Studi</span>
+          <select id="filter-prodi">
+            <option value="">Semua Prodi (${prodis.length})</option>
+            ${prodis.map((p) => `<option value="${escapeHtml(p)}" ${f.prodi === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="filter-field" for="filter-fakultas">
+          <span>Fakultas</span>
+          <select id="filter-fakultas">
+            <option value="">Semua Fakultas</option>
+            ${fakultas.map((fk) => `<option value="${escapeHtml(fk)}" ${f.fakultas === fk ? "selected" : ""}>${escapeHtml(fk)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="filter-field" for="filter-jabfung">
+          <span>Jabatan Fungsional</span>
+          <select id="filter-jabfung">
+            <option value="">Semua Jabfung</option>
+            ${jabfungs.map((jf) => `<option value="${escapeHtml(jf)}" ${f.jabfung === jf ? "selected" : ""}>${escapeHtml(jf)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="filter-field" for="filter-sort">
+          <span>Urutkan</span>
+          <select id="filter-sort">
+            <option value="score_3yr" ${f.sort === "score_3yr" ? "selected" : ""}>Skor 3 Tahun Tertinggi</option>
+            <option value="score_overall" ${f.sort === "score_overall" ? "selected" : ""}>Skor Total Tertinggi</option>
+            <option value="scopus_docs" ${f.sort === "scopus_docs" ? "selected" : ""}>Dokumen Scopus Terbanyak</option>
+            <option value="h_scopus" ${f.sort === "h_scopus" ? "selected" : ""}>H-Index Scopus Tertinggi</option>
+            <option value="name_az" ${f.sort === "name_az" ? "selected" : ""}>Nama A–Z</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="filter-footer">
+        <p class="result-summary result-count" aria-live="polite">Menampilkan <strong>${filtered.length}</strong> dari <strong>${state.authorsIndex.length}</strong> dosen ITB Asia Malang</p>
+        ${
+          isAdmin
+            ? `<label class="check-pill" for="filter-disc">
+                 <input type="checkbox" id="filter-disc" ${f.onlyDiscontinued ? "checked" : ""} />
+                 <span>Hanya tampilkan dosen dengan Discontinued Alert</span>
+               </label>`
+            : `<span class="filter-hint-text">Klik <strong>Lihat Profil</strong> untuk melihat rekam publikasi &amp; sitasi tiap dosen.</span>`
+        }
+      </div>
+    </section>
+
+    <div class="author-list">${listHtml}</div>
   `;
 }
 
@@ -660,12 +697,13 @@ function renderCampusDashboardPage() {
   const lc = cs.lyra_crosscheck || {};
   const dist = cs.distributions || {};
   const isLoggedIn = auth.isAuthenticated();
+  const isAdmin = auth.isAdmin();
 
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+    <div class="section-head-row">
       <div>
-        <h1 style="margin:0;font-size:20px;color:#0f172a;">Dasbor Akademik Kampus — ITB Asia Malang (072023)</h1>
-        <div style="font-size:12.5px;color:#475569;">Sinkronisasi SINTA Live (${cs.sources?.sinta_authors_harvested || 0} profil) + LP2M Local + LYRA Knowledge Base (${escapeHtml(lc.lyra_generated_at || "-")})</div>
+        <h1 class="page-heading">Dasbor Akademik Kampus — ITB Asia Malang</h1>
+        <p class="page-subheading">Rekap kinerja riset dan publikasi ${cs.sources?.sinta_authors_harvested || 0} profil dosen · Pembaruan referensi ${escapeHtml(lc.lyra_generated_at || "-")}</p>
       </div>
       ${
         isLoggedIn
@@ -674,17 +712,41 @@ function renderCampusDashboardPage() {
       }
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-lbl">Total Dosen</div><div class="kpi-val">${cs.total_lecturers || 0}</div><div class="kpi-sub">${cs.lecturers_with_sinta || 0} SINTA ID</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Publikasi Terdeduplikasi</div><div class="kpi-val">${formatNum(totals.merged_publications)}</div><div class="kpi-sub">${formatNum(lc.lyra_matched_publications)} Cocok LYRA</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Scopus / Garuda / GS</div><div class="kpi-val">${formatNum(totals.scopus_documents)} / ${formatNum(totals.garuda_documents)}</div><div class="kpi-sub">GS: ${formatNum(totals.gs_documents)} · WoS: ${formatNum(totals.wos_documents)}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Riset &amp; PkM (LP2M)</div><div class="kpi-val">${formatNum(totals.researches)} / ${formatNum(totals.services)}</div><div class="kpi-sub">Buku: ${totals.books || 0} · HKI: ${totals.iprs || 0}</div></div>
+    <section class="campus-kpi-strip" aria-label="Ringkasan Metrik Kampus">
+      <div class="campus-kpi-cell">
+        <span class="campus-kpi-lbl">Total Dosen</span>
+        <strong class="campus-kpi-val">${cs.total_lecturers || 0}</strong>
+        <span class="campus-kpi-sub">${cs.lecturers_with_sinta || 0} ber-SINTA ID</span>
+      </div>
+      <div class="campus-kpi-cell">
+        <span class="campus-kpi-lbl">Publikasi Terverifikasi</span>
+        <strong class="campus-kpi-val">${formatNum(totals.merged_publications)}</strong>
+        <span class="campus-kpi-sub">${formatNum(lc.lyra_matched_publications)} cocok katalog LYRA</span>
+      </div>
+      <div class="campus-kpi-cell">
+        <span class="campus-kpi-lbl">Scopus / Garuda</span>
+        <strong class="campus-kpi-val">${formatNum(totals.scopus_documents)} / ${formatNum(totals.garuda_documents)}</strong>
+        <span class="campus-kpi-sub">GS: ${formatNum(totals.gs_documents)} · WoS: ${formatNum(totals.wos_documents)}</span>
+      </div>
+      <div class="campus-kpi-cell">
+        <span class="campus-kpi-lbl">Riset &amp; PkM (LP2M)</span>
+        <strong class="campus-kpi-val">${formatNum(totals.researches)} / ${formatNum(totals.services)}</strong>
+        <span class="campus-kpi-sub">Buku: ${totals.books || 0} · HKI: ${totals.iprs || 0}</span>
+      </div>
       ${
-        isLoggedIn
-          ? `<button type="button" class="kpi-card alert" style="cursor:pointer;text-align:left;border-width:1px;" id="dash-goto-disc"><div class="kpi-lbl">${iconSvg("alert", 13)} Discontinued Alerts</div><div class="kpi-val">${totals.discontinued_alerts || 0}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond: ${lc.diamond_oa_matched || 0}</div></button>`
-          : `<div class="kpi-card"><div class="kpi-lbl">Sitasi &amp; Open Access</div><div class="kpi-val">${formatNum(totals.total_yearly_citations || 0)}</div><div class="kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond OA: ${lc.diamond_oa_matched || 0}</div></div>`
+        isAdmin
+          ? `<button type="button" class="campus-kpi-cell campus-kpi-alert" id="dash-goto-disc">
+               <span class="campus-kpi-lbl">${iconSvg("alert", 13)} Discontinued Alerts</span>
+               <strong class="campus-kpi-val">${totals.discontinued_alerts || 0}</strong>
+               <span class="campus-kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond: ${lc.diamond_oa_matched || 0}</span>
+             </button>`
+          : `<div class="campus-kpi-cell">
+               <span class="campus-kpi-lbl">Sitasi &amp; Open Access</span>
+               <strong class="campus-kpi-val">${formatNum(totals.total_yearly_citations || 0)}</strong>
+               <span class="campus-kpi-sub">DOAJ: ${lc.doaj_matched || 0} · Diamond OA: ${lc.diamond_oa_matched || 0}</span>
+             </div>`
       }
-    </div>
+    </section>
 
     <div class="charts-two-col">
       <div class="card">
@@ -706,11 +768,11 @@ function renderCampusDashboardPage() {
         <div class="card-title"><span class="card-title-text">${iconSvg("chart", 16)} Mutu Publikasi Cocok LYRA (Kuartil Scopus)</span></div>
         ${renderDonutChart(
           [
-            { label: "Q1", value: lc.quartiles?.Q1 || 0, color: "#34d399" },
-            { label: "Q2", value: lc.quartiles?.Q2 || 0, color: "#38bdf8" },
-            { label: "Q3", value: lc.quartiles?.Q3 || 0, color: "#f59e0b" },
-            { label: "Q4", value: lc.quartiles?.Q4 || 0, color: "#fb7185" },
-            { label: "No-Q/-", value: lc.quartiles?.["-"] || 0, color: "#a78bfa" },
+            { label: "Q1", value: lc.quartiles?.Q1 || 0, color: "#0f766e" },
+            { label: "Q2", value: lc.quartiles?.Q2 || 0, color: "#1b3b6f" },
+            { label: "Q3", value: lc.quartiles?.Q3 || 0, color: "#b45309" },
+            { label: "Q4", value: lc.quartiles?.Q4 || 0, color: "#b91c1c" },
+            { label: "No-Q/-", value: lc.quartiles?.["-"] || 0, color: "#64748b" },
           ],
           { centerLabel: "Scopus" }
         )}
@@ -720,11 +782,11 @@ function renderCampusDashboardPage() {
     <div class="charts-two-col">
       <div class="card">
         <div class="card-title"><span class="card-title-text">${iconSvg("building", 16)} Sebaran Dosen per Program Studi</span></div>
-        ${renderHorizontalBarChart(dist.prodi, { color: "#38bdf8" })}
+        ${renderHorizontalBarChart(dist.prodi, { color: "#1b3b6f" })}
       </div>
       <div class="card">
         <div class="card-title"><span class="card-title-text">${iconSvg("building", 16)} Sebaran Dosen per Fakultas &amp; Peringkat SINTA</span></div>
-        ${renderHorizontalBarChart(dist.fakultas, { color: "#14b8a6" })}
+        ${renderHorizontalBarChart(dist.fakultas, { color: "#0f766e" })}
         <div style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap;">
           ${Object.entries(lc.sinta_ranks || {})
             .map(([r, cnt]) => `<span class="badge badge-teal">${escapeHtml(r)}: ${cnt}</span>`)
@@ -743,13 +805,13 @@ function renderCampusDashboardPage() {
               .map(
                 (t) => `
               <tr>
-                <td><b>#${t.affil_rank_3yr}</b></td>
-                <td><b>${escapeHtml(t.display_name)}</b></td>
+                <td class="num-cell"><strong>#${t.affil_rank_3yr}</strong></td>
+                <td><strong>${escapeHtml(t.display_name)}</strong></td>
                 <td>${escapeHtml(t.prodi)}</td>
-                <td>${escapeHtml(t.sinta_id)}</td>
-                <td><b>${formatNum(t.sinta_score_3yr)}</b></td>
-                <td>${formatNum(t.sinta_score_overall)}</td>
-                <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(t.key)}">Profil →</button></td>
+                <td class="num-cell">${escapeHtml(t.sinta_id)}</td>
+                <td class="num-cell"><strong>${formatNum(t.sinta_score_3yr)}</strong></td>
+                <td class="num-cell">${formatNum(t.sinta_score_overall)}</td>
+                <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(t.key)}">Lihat Profil</button></td>
               </tr>`
               )
               .join("")}
@@ -761,8 +823,19 @@ function renderCampusDashboardPage() {
 }
 
 async function ensureDiscontinuedAlerts() {
-  if (state.discontinuedCache) return state.discontinuedCache;
-  const targets = state.authorsIndex.filter((a) => Number(a.counts?.discontinued_alerts || 0) > 0);
+  if (!auth.isAuthenticated()) return [];
+  const isAdmin = auth.isAdmin();
+  const ownKey = getCurrentUserAuthorKey();
+  const scopeKey = isAdmin ? "admin" : `own:${ownKey || "none"}`;
+  if (state.discontinuedCache && state.discontinuedCache.scopeKey === scopeKey) {
+    return state.discontinuedCache.rows;
+  }
+  const baseList = applyAdminDraftToIndex(state.authorsIndex);
+  const targets = isAdmin
+    ? baseList.filter((a) => Number(a.counts?.discontinued_alerts || 0) > 0)
+    : ownKey
+      ? baseList.filter((a) => a.key === ownKey)
+      : [];
   const loaded = await Promise.all(targets.map((a) => loadAuthorProfile(a.key)));
   const rows = [];
   loaded.forEach(({ data }, i) => {
@@ -783,7 +856,7 @@ async function ensureDiscontinuedAlerts() {
       }
     }
   });
-  state.discontinuedCache = rows;
+  state.discontinuedCache = { scopeKey, rows };
   return rows;
 }
 
@@ -800,30 +873,47 @@ export function renderDiscontinuedGateCard() {
   `;
 }
 
-export function renderDiscontinuedPage(rows, isLoggedIn = auth.isAuthenticated()) {
+export function renderDiscontinuedPage(rows, isLoggedIn = auth.isAuthenticated(), opts = {}) {
   if (!isLoggedIn) {
     return renderDiscontinuedGateCard();
   }
+  const isAdminView = opts?.isAdmin !== undefined ? Boolean(opts.isAdmin) : !opts?.ownAuthorKey;
+  const ownKey = String(opts?.ownAuthorKey || "");
+  const rawRows = Array.isArray(rows) ? rows : [];
+  const scopedRows = isAdminView
+    ? rawRows
+    : ownKey
+      ? rawRows.filter((r) => String(r.author_key || "") === ownKey)
+      : [];
+  const titleText = isAdminView
+    ? `Audit Publikasi pada Jurnal Scopus Discontinued (${scopedRows.length} Temuan)`
+    : `Audit Publikasi Saya pada Jurnal Scopus Discontinued (${scopedRows.length} Temuan)`;
+  const alertHtml = isAdminView
+    ? `Daftar di bawah ini adalah publikasi dosen ITB Asia Malang yang terdeteksi berstatus <b>Discontinued</b> pada LYRA Reference Cache (Elsevier Oct 2026 + ScimagoJR). Verifikasi sebelum klaim akreditasi atau insentif.`
+    : `Menampilkan hanya publikasi milik <b>akun Anda</b> yang terdeteksi berstatus <b>Discontinued</b> pada LYRA Reference Cache (Elsevier Oct 2026 + ScimagoJR). Audit Discontinued milik dosen lain bersifat privat.`;
+  const emptyText = isAdminView
+    ? "Tidak ada publikasi yang terdeteksi pada jurnal berstatus Discontinued."
+    : "Tidak ada publikasi Anda yang terdeteksi pada jurnal berstatus Discontinued.";
   return `
     <div class="card">
       <div class="card-title">
-        <span class="card-title-text">${iconSvg("alert", 16)} Audit Publikasi pada Jurnal Scopus Discontinued (${rows.length} Temuan)</span>
-        <button type="button" class="btn btn-sm btn-danger" id="btn-export-disc-xls">${iconSvg("download", 14)} Ekspor Excel Audit (.xls)</button>
+        <span class="card-title-text">${iconSvg("alert", 16)} ${escapeHtml(titleText)}</span>
+        ${scopedRows.length > 0 ? `<button type="button" class="btn btn-sm btn-danger" id="btn-export-disc-xls">${iconSvg("download", 14)} Ekspor Excel Audit (.xls)</button>` : ""}
       </div>
-      <div class="alert-box err" role="alert" style="margin-top:0;">
-        Daftar di bawah ini adalah publikasi dosen ITB Asia Malang yang terdeteksi berstatus <b>Discontinued</b> pada LYRA Reference Cache (Elsevier Oct 2026 + ScimagoJR). Verifikasi sebelum klaim akreditasi atau insentif.
+      <div class="alert-box ${scopedRows.length > 0 ? "err" : "info"}" role="alert" style="margin-top:0;">
+        ${alertHtml}
       </div>
       ${
-        rows.length === 0
+        scopedRows.length === 0
           ? `<div class="empty-mini">
-               <div>Tidak ada publikasi yang terdeteksi pada jurnal berstatus Discontinued.</div>
+               <div>${escapeHtml(emptyText)}</div>
                <a class="btn btn-sm btn-primary" href="#/authors">Kembali ke Direktori Dosen</a>
              </div>`
           : `<div class="table-wrap">
                <table class="vega-table">
                  <thead><tr><th>No</th><th>Dosen</th><th>Prodi</th><th>Judul Publikasi</th><th>Jurnal / Venue</th><th>ISSN</th><th>Tahun</th><th>Aksi</th></tr></thead>
                  <tbody>
-                   ${rows
+                   ${scopedRows
                      .map(
                        (r, idx) => `
                      <tr class="row-disc">
@@ -834,7 +924,7 @@ export function renderDiscontinuedPage(rows, isLoggedIn = auth.isAuthenticated()
                        <td>${escapeHtml(r.venue)}</td>
                        <td><code>${escapeHtml(r.lyra_issn || "-")}</code></td>
                        <td>${escapeHtml(r.year || "-")}</td>
-                       <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(r.author_key)}">Buka Profil →</button></td>
+                       <td><button type="button" class="btn btn-sm" data-open-author="${escapeHtml(r.author_key)}">Lihat Profil</button></td>
                      </tr>`
                      )
                      .join("")}
@@ -1254,12 +1344,12 @@ function renderAdminPanelPage() {
           <button type="button" class="btn btn-sm btn-danger" id="btn-reset-admin-draft">${iconSvg("reset", 14)} Reset Draf Admin</button>
         </div>
       </div>
-      <div class="charts-two-col" style="margin-bottom:8px;">
-        <div class="card" style="padding:12px;">
+      <div class="charts-two-col" style="margin-bottom:10px;">
+        <div class="admin-upload-slot">
           <label for="input-admin-submission" style="font-weight:700;display:block;margin-bottom:6px;">${iconSvg("upload", 14)} Gabung Pengajuan Pembaruan Dosen (.json)</label>
           <input type="file" id="input-admin-submission" accept=".json,application/json" class="input" />
         </div>
-        <div class="card" style="padding:12px;">
+        <div class="admin-upload-slot">
           <label for="input-admin-pddikti" style="font-weight:700;display:block;margin-bottom:6px;">${iconSvg("upload", 14)} Impor Ekspor PDDikti / Neo Feeder (.csv / .json)</label>
           <input type="file" id="input-admin-pddikti" accept=".csv,.json,text/csv,application/json" class="input" />
         </div>
@@ -1499,25 +1589,57 @@ async function ensurePublicationsSearch() {
   return state.publicationsSearch;
 }
 
+function renderHeroStats() {
+  const host = document.getElementById("vega-hero-stats");
+  if (!host) return;
+  const cs = state.campusSummary || {};
+  const tot = cs.totals || {};
+  const totalLect = cs.total_lecturers || state.authorsIndex.length || 0;
+  host.innerHTML = `
+    <div class="stat-chip"><span class="stat-val">${formatNum(totalLect)}</span><span class="stat-lbl">Total Peneliti</span></div>
+    <div class="stat-chip"><span class="stat-val">${formatNum(tot.merged_publications || 0)}</span><span class="stat-lbl">Publikasi Terverifikasi</span></div>
+    <div class="stat-chip"><span class="stat-val">${formatNum(tot.scopus_documents || 0)}</span><span class="stat-lbl">Dokumen Scopus</span></div>
+    <div class="stat-chip"><span class="stat-val">${formatNum(tot.garuda_documents || 0)}</span><span class="stat-lbl">Dokumen Garuda</span></div>
+  `;
+}
+
 function updateNavCounts() {
   const totalAuth = state.authorsIndex.length;
-  const totalDisc = state.campusSummary?.totals?.discontinued_alerts || 0;
+  const isAdmin = auth.isAdmin();
+  const isLoggedIn = auth.isAuthenticated();
+  const ownKey = getCurrentUserAuthorKey();
+  const ownAuthor = ownKey ? applyAdminDraftToIndex(state.authorsIndex).find((a) => a.key === ownKey) : null;
+  const totalDisc = isAdmin
+    ? Number(state.campusSummary?.totals?.discontinued_alerts || 0)
+    : isLoggedIn
+      ? Number(ownAuthor?.counts?.discontinued_alerts || 0)
+      : 0;
   const totalPubs = state.campusSummary?.totals?.unique_publications || state.campusSummary?.totals?.merged_publications || 0;
   const elA = document.getElementById("nav-count-authors");
   const elD = document.getElementById("nav-count-disc");
   const elP = document.getElementById("nav-count-pubs");
   if (elA) elA.textContent = String(totalAuth);
-  if (elD) elD.textContent = String(totalDisc);
+  if (elD) {
+    elD.textContent = String(totalDisc);
+    elD.classList.toggle("danger", totalDisc > 0);
+  }
   if (elP) elP.textContent = String(totalPubs);
 
   document.querySelectorAll(".nav-link[data-route]").forEach((el) => {
-    el.classList.toggle("active", el.getAttribute("data-route") === state.route.page);
+    const active = el.getAttribute("data-route") === state.route.page;
+    el.classList.toggle("active", active);
+    if (active) {
+      el.setAttribute("aria-current", "page");
+    } else {
+      el.removeAttribute("aria-current");
+    }
   });
 }
 
 async function renderApp({ preserveFocusId = null } = {}) {
   state.route = parseHashRoute();
   renderAuthBar();
+  renderHeroStats();
   updateNavCounts();
 
   const viewEl = document.getElementById("vega-view");
@@ -1526,7 +1648,7 @@ async function renderApp({ preserveFocusId = null } = {}) {
 
   try {
     if (state.route.page === "authors") {
-      crumbEl.textContent = "Direktori Dosen — Verifikasi Kinerja Peneliti ITB Asia Malang";
+      if (crumbEl) crumbEl.textContent = "Direktori Dosen — ITB Asia Malang";
       viewEl.innerHTML = renderAllAuthorsPage();
       if (auth.isAuthenticated() && !auth.isAdmin()) {
         const matched = matchSessionToAuthor(auth.getSession(), applyAdminDraftToIndex(state.authorsIndex));
@@ -1541,10 +1663,10 @@ async function renderApp({ preserveFocusId = null } = {}) {
         }
       }
     } else if (state.route.page === "dashboard") {
-      crumbEl.textContent = "Dasbor Akademik Kampus";
+      if (crumbEl) crumbEl.textContent = "Dasbor Akademik Kampus";
       viewEl.innerHTML = renderCampusDashboardPage();
     } else if (state.route.page === "deep-search") {
-      crumbEl.textContent = "Pencarian Publikasi & Sitasi per Tahun";
+      if (crumbEl) crumbEl.textContent = "Pencarian Publikasi & Sitasi per Tahun";
       if (!state.publicationsSearch) {
         viewEl.innerHTML = `<div class="card empty-mini">Memuat indeks pencarian global publikasi...</div>`;
       }
@@ -1553,18 +1675,23 @@ async function renderApp({ preserveFocusId = null } = {}) {
         deepFilters: state.deepFilters,
         deepPage: state.deepPage,
         isAuthenticated: auth.isAuthenticated(),
+        isAdmin: auth.isAdmin(),
+        ownAuthorKey: getCurrentUserAuthorKey(),
       });
     } else if (state.route.page === "discontinued") {
-      crumbEl.textContent = "Audit Jurnal Scopus Discontinued";
+      if (crumbEl) crumbEl.textContent = "Audit Jurnal Scopus Discontinued";
       if (!auth.isAuthenticated()) {
         viewEl.innerHTML = renderDiscontinuedGateCard();
       } else {
-        viewEl.innerHTML = `<div class="card empty-mini">Memuat daftar temuan Discontinued dari profil dosen...</div>`;
+        viewEl.innerHTML = `<div class="card empty-mini">Memuat daftar temuan Discontinued...</div>`;
         const rows = await ensureDiscontinuedAlerts();
-        viewEl.innerHTML = renderDiscontinuedPage(rows, true);
+        viewEl.innerHTML = renderDiscontinuedPage(rows, true, {
+          isAdmin: auth.isAdmin(),
+          ownAuthorKey: getCurrentUserAuthorKey(),
+        });
       }
     } else if (state.route.page === "pengajuan") {
-      crumbEl.textContent = "Formulir Pengajuan Reimburse & Lapor Karya";
+      if (crumbEl) crumbEl.textContent = "Formulir Pengajuan Reimburse & Lapor Karya";
       if (!auth.isAuthenticated()) {
         viewEl.innerHTML = renderPengajuanGateCard();
       } else {
@@ -1585,10 +1712,10 @@ async function renderApp({ preserveFocusId = null } = {}) {
         });
       }
     } else if (state.route.page === "import") {
-      crumbEl.textContent = "Impor JSON VEGA Extension";
+      if (crumbEl) crumbEl.textContent = "Impor JSON VEGA Extension";
       viewEl.innerHTML = renderImportPage();
     } else if (state.route.page === "admin") {
-      crumbEl.textContent = "Panel Admin LP2M ITB Asia Malang";
+      if (crumbEl) crumbEl.textContent = "Panel Admin LP2M ITB Asia Malang";
       if (auth.isAdmin() && !state.localControl.probed) {
         await probeLocalControl();
       }
@@ -1596,7 +1723,8 @@ async function renderApp({ preserveFocusId = null } = {}) {
     } else if (state.route.page === "author") {
       viewEl.innerHTML = `<div class="card empty-mini">Memuat profil dosen...</div>`;
       const { data, hasOverlay, hasLocalEdits, hasLecturerSubmission } = await loadAuthorProfile(state.route.key);
-      crumbEl.textContent = `Profil Verifikasi — ${data.profile?.display_name || state.route.key}`;
+      if (crumbEl) crumbEl.textContent = `Profil Verifikasi — ${data.profile?.display_name || state.route.key}`;
+      const ownKey = getCurrentUserAuthorKey();
       viewEl.innerHTML = renderAuthorDetailPage(data, {
         authorTab: state.authorTab,
         authorTabSearch: state.authorTabSearch,
@@ -1605,6 +1733,8 @@ async function renderApp({ preserveFocusId = null } = {}) {
         simDeltas: state.simDeltas,
         isAuthenticated: auth.isAuthenticated(),
         isAdmin: auth.isAdmin(),
+        ownAuthorKey: ownKey,
+        isOwnProfile: Boolean(ownKey && String(state.route.key || "") === ownKey),
         canEdit: auth.canEditAuthor(state.route.key, state.authorsIndex),
         hasOverlay,
         hasLocalEdits,
@@ -1685,26 +1815,8 @@ function setFieldError(inputId, message) {
 
 function bindGlobalEvents() {
   globalThis.addEventListener("hashchange", () => {
-    closeSidebar();
     syncStateFromRoute(parseHashRoute());
     renderApp();
-  });
-
-  document.getElementById("btn-menu-toggle")?.addEventListener("click", () => {
-    const sidebar = document.getElementById("vega-sidebar");
-    if (sidebar?.classList.contains("open")) {
-      closeSidebar({ restoreFocus: true });
-    } else {
-      openSidebar();
-    }
-  });
-
-  document.getElementById("btn-close-sidebar")?.addEventListener("click", () => {
-    closeSidebar({ restoreFocus: true });
-  });
-
-  document.getElementById("sidebar-scrim")?.addEventListener("click", () => {
-    closeSidebar({ restoreFocus: true });
   });
 
   document.addEventListener("keydown", (ev) => {
@@ -1721,11 +1833,6 @@ function bindGlobalEvents() {
       if (openModalEl) {
         ev.preventDefault();
         closeModal(openModalEl, { restoreFocus: true });
-        return;
-      }
-      if (document.getElementById("vega-sidebar")?.classList.contains("open")) {
-        ev.preventDefault();
-        closeSidebar({ restoreFocus: true });
       }
       return;
     }
@@ -1760,15 +1867,10 @@ function bindGlobalEvents() {
       return;
     }
 
-    if (t.closest(".nav-link") && document.getElementById("vega-sidebar")?.classList.contains("open")) {
-      closeSidebar();
-    }
-
     const openAuth = t.closest("[data-open-author]");
     if (openAuth) {
       const key = openAuth.getAttribute("data-open-author");
       if (key) {
-        closeSidebar();
         navigate(`#/author/${encodeURIComponent(key)}`);
       }
       return;
@@ -1790,14 +1892,14 @@ function bindGlobalEvents() {
       return;
     }
 
-    if (t.closest("#btn-reset-authors-filter")) {
-      state.filters = { q: "", prodi: "", fakultas: "", jabfung: "", onlyDiscontinued: false, sort: "publications_desc" };
+    if (t.closest("#btn-reset-authors-filter") || t.closest("#btn-reset-authors-inline")) {
+      state.filters = { q: "", prodi: "", fakultas: "", jabfung: "", onlyDiscontinued: false, sort: "score_3yr" };
       announceStatus("Filter direktori dosen direset.");
       renderApp({ preserveFocusId: "filter-q" });
       return;
     }
 
-    if (t.closest("#btn-reset-deep-filter")) {
+    if (t.closest("#btn-reset-deep-filter") || t.closest("#btn-reset-deep-inline")) {
       state.deepFilters = { q: "", quality: "all", prodi: "", fakultas: "", pubYear: "", citedInYear: "all", minCitations: 0, sort: "year_desc" };
       state.deepPage = 1;
       announceStatus("Filter pencarian publikasi direset.");
@@ -2377,7 +2479,7 @@ function bindGlobalEvents() {
       const key = t.closest("#btn-workspace-export-xls").getAttribute("data-key");
       if (key) {
         const { data } = await loadAuthorProfile(key);
-        const xml = buildAuthorExcelXml(data);
+        const xml = buildAuthorExcelXml(data, { showDiscontinued: canViewAuthorDiscontinued(key) });
         const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
         triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_${safe}.xls`);
       }
@@ -2388,9 +2490,17 @@ function bindGlobalEvents() {
       state.deepPage += 1;
       renderApp();
     } else if (t.closest("#btn-export-deep-xls")) {
+      const isAdmin = auth.isAdmin();
+      const ownKey = getCurrentUserAuthorKey();
+      const canFilterDisc = Boolean(auth.isAuthenticated() && (isAdmin || ownKey));
       const allPubs = (await ensurePublicationsSearch()).map(applyLiveCacheToPub);
-      const filtered = filterDeepPublications(allPubs, state.deepFilters);
-      const xml = buildDeepSearchExcelXml(filtered);
+      const filtered = filterDeepPublications(allPubs, {
+        ...state.deepFilters,
+        quality: !canFilterDisc && state.deepFilters.quality === "discontinued" ? "all" : state.deepFilters.quality,
+        allowDiscontinued: canFilterDisc,
+        discontinuedScopeAuthorKey: isAdmin ? "" : ownKey,
+      });
+      const xml = buildDeepSearchExcelXml(filtered, { isAdmin, ownAuthorKey: ownKey });
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Deep_Search_Publikasi.xls");
     } else if (
       t.closest("#btn-open-login") ||
@@ -2407,6 +2517,9 @@ function bindGlobalEvents() {
       closeModal("login-modal", { restoreFocus: true });
     } else if (t.closest("#btn-logout")) {
       auth.logout();
+      state.discontinuedCache = null;
+      state.filters.onlyDiscontinued = false;
+      if (state.deepFilters.quality === "discontinued") state.deepFilters.quality = "all";
       announceStatus("Anda telah keluar dari sesi VEGA Web.");
       renderApp();
     } else if (t.closest("#btn-toggle-sim")) {
@@ -2419,12 +2532,16 @@ function bindGlobalEvents() {
       navigate("#/import");
     } else if (t.closest("#btn-hero-export-xls") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
-      const xml = buildAuthorExcelXml(data);
+      const xml = buildAuthorExcelXml(data, { showDiscontinued: canViewAuthorDiscontinued(state.route.key) });
       const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", `VEGA_${safe}.xls`);
     } else if (t.closest("#btn-hero-export-astra") && state.route.key) {
       const { data } = await loadAuthorProfile(state.route.key);
-      const payload = buildAstraIngestPayload(data, state.campusSummary?.lyra_crosscheck?.lyra_generated_at);
+      const payload = buildAstraIngestPayload(
+        data,
+        state.campusSummary?.lyra_crosscheck?.lyra_generated_at,
+        { showDiscontinued: canViewAuthorDiscontinued(state.route.key) }
+      );
       const safe = String(data.profile?.name || "Dosen").replace(/[^a-zA-Z0-9]/g, "_");
       triggerDownload(JSON.stringify(payload, null, 2), "application/json;charset=utf-8;", `VEGA_ASTRA_${safe}.json`);
     } else if (t.closest("#btn-hero-export-snapshot") && state.route.key) {
@@ -2444,10 +2561,19 @@ function bindGlobalEvents() {
       announceStatus("Overlay lokal dihapus.");
       renderApp();
     } else if (t.closest("#btn-export-campus-xls")) {
-      const xml = buildCampusExcelXml(state.authorsIndex, state.campusSummary);
+      const xml = buildCampusExcelXml(state.authorsIndex, state.campusSummary, {
+        isAdmin: auth.isAdmin(),
+        ownAuthorKey: getCurrentUserAuthorKey(),
+      });
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Rekap_84_Dosen_ITB_Asia.xls");
     } else if (t.closest("#btn-export-disc-xls")) {
-      const rows = await ensureDiscontinuedAlerts();
+      if (!auth.isAuthenticated()) return;
+      const isAdmin = auth.isAdmin();
+      const ownKey = getCurrentUserAuthorKey();
+      const rows = (await ensureDiscontinuedAlerts()).filter(
+        (r) => isAdmin || (ownKey && String(r.author_key || "") === ownKey)
+      );
+      if (rows.length === 0) return;
       const xml = buildDiscontinuedExcelXml(rows);
       triggerDownload("\uFEFF" + xml, "application/vnd.ms-excel;charset=utf-8;", "VEGA_Audit_Discontinued_Scopus.xls");
     } else if (t.closest("#btn-commit-import") && state.importPreview && state.importTargetKey) {
@@ -2908,6 +3034,7 @@ function bindGlobalEvents() {
         return;
       }
       document.getElementById("login-form").reset();
+      state.discontinuedCache = null;
       closeModal("login-modal", { restoreFocus: true });
       announceStatus("Berhasil masuk ke portal VEGA Web.");
       renderApp();

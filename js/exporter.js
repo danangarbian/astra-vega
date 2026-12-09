@@ -62,7 +62,7 @@ function wrapExcelHtml(title, subtitle, summaryRowsHtml, headers, bodyRowsHtml) 
 </html>`;
 }
 
-export function buildAuthorExcelXml(authorData) {
+export function buildAuthorExcelXml(authorData, { showDiscontinued = true } = {}) {
   const p = authorData?.profile || {};
   const pubs = Array.isArray(authorData?.publications_merged) ? authorData.publications_merged : [];
   const sc = authorData?.dashboard?.scores || {};
@@ -77,8 +77,13 @@ export function buildAuthorExcelXml(authorData) {
     .map((pub, idx) => {
       const sintaRank = pub.lyra_sinta_rank || pub.sinta_accred || "-";
       const quartile = pub.lyra_quartile || pub.quartile_sinta || "-";
-      const disc = Boolean(pub.lyra_discontinued_alert || String(pub.lyra_scopus_status).toLowerCase() === "discontinued");
-      const scStatus = disc ? "Discontinued" : pub.lyra_scopus_status || (quartile && quartile !== "-" ? "Active" : "-");
+      const isActuallyDisc = Boolean(pub.lyra_discontinued_alert || String(pub.lyra_scopus_status).toLowerCase() === "discontinued");
+      const disc = Boolean(showDiscontinued && isActuallyDisc);
+      const scStatus = disc
+        ? "Discontinued"
+        : isActuallyDisc
+          ? "-"
+          : pub.lyra_scopus_status || (quartile && quartile !== "-" ? "Active" : "-");
       const stStyle = disc
         ? 'style="background-color:#dc2626;color:#ffffff;font-weight:bold;"'
         : scStatus === "Active"
@@ -122,7 +127,7 @@ export function buildAuthorExcelXml(authorData) {
   );
 }
 
-export function buildCampusExcelXml(authorsIndex, campusSummary = {}) {
+export function buildCampusExcelXml(authorsIndex, campusSummary = {}, { isAdmin = true, ownAuthorKey = "" } = {}) {
   const list = Array.isArray(authorsIndex) ? authorsIndex : [];
   const headers = [
     "Rank 3Yr", "Nama & Gelar", "Prodi", "Fakultas", "Jabatan Fungsional",
@@ -130,10 +135,15 @@ export function buildCampusExcelXml(authorsIndex, campusSummary = {}) {
     "Scopus Docs", "H-Index Scopus", "Garuda Docs", "GS Docs", "H-Index GS",
     "Buku", "HKI", "Penelitian", "PkM", "Discontinued Alerts",
   ];
+  let ownDiscVal = 0;
   const bodyRows = list
     .map((a) => {
       const c = a.counts || {};
-      const disc = Number(c.discontinued_alerts || 0);
+      const rawDisc = Number(c.discontinued_alerts || 0);
+      const canSeeRow = Boolean(isAdmin || (ownAuthorKey && (a.key === ownAuthorKey || (a.sinta_id && a.sinta_id === ownAuthorKey))));
+      if (canSeeRow && !isAdmin) ownDiscVal = rawDisc;
+      const discCell = canSeeRow ? String(rawDisc) : "-";
+      const discStyle = canSeeRow && rawDisc > 0 ? 'style="background-color:#fee2e2;color:#b91c1c;font-weight:bold;"' : "";
       return `<tr>
         <td align="center">${Number(a.affil_rank_3yr || 0)}</td>
         <td><b>${escapeXml(sanitizeExcelCell(a.display_name || a.name))}</b></td>
@@ -154,15 +164,17 @@ export function buildCampusExcelXml(authorsIndex, campusSummary = {}) {
         <td align="right">${Number(c.iprs || 0)}</td>
         <td align="right">${Number(c.researches || 0)}</td>
         <td align="right">${Number(c.services || 0)}</td>
-        <td align="right" ${disc > 0 ? 'style="background-color:#fee2e2;color:#b91c1c;font-weight:bold;"' : ""}>${disc}</td>
+        <td align="right" ${discStyle}>${discCell}</td>
       </tr>`;
     })
     .join("\n");
 
   const totals = campusSummary?.totals || {};
+  const summaryDiscLabel = isAdmin ? "Peringatan Discontinued:" : "Discontinued Saya:";
+  const summaryDiscValue = isAdmin ? String(Number(totals.discontinued_alerts || 0)) : (ownAuthorKey ? String(ownDiscVal) : "-");
   const summary = `
     <tr><td><b>Institusi:</b></td><td>Institut Teknologi dan Bisnis Asia Malang (072023)</td><td><b>Total Dosen:</b></td><td>${list.length} Dosen</td></tr>
-    <tr><td><b>Publikasi Terdeduplikasi:</b></td><td>${Number(totals.merged_publications || 0)}</td><td><b>Peringatan Discontinued:</b></td><td>${Number(totals.discontinued_alerts || 0)}</td></tr>
+    <tr><td><b>Publikasi Terdeduplikasi:</b></td><td>${Number(totals.merged_publications || 0)}</td><td><b>${summaryDiscLabel}</b></td><td>${summaryDiscValue}</td></tr>
   `;
   return wrapExcelHtml(
     "VEGA WEB — REKAPITULASI PUBLIKASI & SKOR SINTA DOSEN ITB ASIA MALANG",
@@ -201,7 +213,7 @@ export function buildDiscontinuedExcelXml(alerts) {
   );
 }
 
-export function buildDeepSearchExcelXml(pubs) {
+export function buildDeepSearchExcelXml(pubs, { isAdmin = true, ownAuthorKey = "" } = {}) {
   const list = Array.isArray(pubs) ? pubs : [];
   const headers = [
     "No", "Judul Publikasi", "Penulis (ITB Asia)", "Prodi", "Jurnal / Venue",
@@ -212,8 +224,14 @@ export function buildDeepSearchExcelXml(pubs) {
   const bodyRows = list
     .map((p, idx) => {
       const cby = p.citations_by_year || {};
-      const disc = Boolean(p.lyra_discontinued_alert);
-      const scStatus = disc ? "Discontinued" : p.lyra_scopus_status || (p.lyra_quartile ? "Active" : "-");
+      const canSeeDisc = Boolean(isAdmin || (ownAuthorKey && (p.author_keys || []).includes(ownAuthorKey)));
+      const isActuallyDisc = Boolean(p.lyra_discontinued_alert);
+      const disc = Boolean(canSeeDisc && isActuallyDisc);
+      const scStatus = disc
+        ? "Discontinued"
+        : isActuallyDisc
+          ? "-"
+          : p.lyra_scopus_status || (p.lyra_quartile ? "Active" : "-");
       return `<tr>
         <td align="center">${idx + 1}</td>
         <td><b>${escapeXml(sanitizeExcelCell(p.title))}</b></td>
@@ -246,7 +264,7 @@ export function buildDeepSearchExcelXml(pubs) {
   );
 }
 
-export function buildAstraIngestPayload(authorData, lyraVersion = null) {
+export function buildAstraIngestPayload(authorData, lyraVersion = null, { showDiscontinued = true } = {}) {
   const p = authorData?.profile || {};
   const pubs = Array.isArray(authorData?.publications_merged) ? authorData.publications_merged : [];
   let sintaTotal = 0;
@@ -258,7 +276,8 @@ export function buildAstraIngestPayload(authorData, lyraVersion = null) {
   const formatted = pubs.map((pub, idx) => {
     const q = pub.lyra_quartile || pub.quartile_sinta || null;
     const s = pub.lyra_sinta_rank || pub.sinta_accred || null;
-    const isDisc = Boolean(pub.lyra_discontinued_alert);
+    const isActuallyDisc = Boolean(pub.lyra_discontinued_alert);
+    const isDisc = Boolean(showDiscontinued && isActuallyDisc);
     if (s) sintaTotal += 1;
     if (q) scopusTotal += 1;
     if (isDisc) discTotal += 1;
@@ -277,7 +296,11 @@ export function buildAstraIngestPayload(authorData, lyraVersion = null) {
       issn: pub.lyra_issn || null,
       issns: pub.lyra_issn ? [pub.lyra_issn] : [],
       scopus_quartile: q,
-      scopus_status: isDisc ? "Discontinued" : pub.lyra_scopus_status || (q ? "Active" : null),
+      scopus_status: isDisc
+        ? "Discontinued"
+        : isActuallyDisc
+          ? null
+          : pub.lyra_scopus_status || (q ? "Active" : null),
       scopus_discontinued: isDisc,
       sinta_rank: s,
       doaj: Boolean(pub.lyra_doaj),

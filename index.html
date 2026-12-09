@@ -3,184 +3,149 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VEGA Web — Direktori Peneliti &amp; Publikasi ITB Asia Malang | Ekosistem ASTRA LP2M</title>
+  <title>VEGA — Direktori Peneliti &amp; Publikasi | LP2M ITB Asia Malang</title>
   <link rel="icon" type="image/png" href="assets/vega_favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="css/vega.css" />
 </head>
 <body>
   <div id="vega-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <p id="topbar-crumb" class="sr-only" aria-live="polite">Direktori Dosen — ITB Asia Malang</p>
 
-  <div class="vega-shell">
-    <div class="sidebar-scrim hidden" id="sidebar-scrim" aria-hidden="true"></div>
-
-    <aside class="vega-sidebar" id="vega-sidebar" aria-label="Navigasi Utama VEGA Web">
-      <div class="brand-box">
-        <div class="brand-box-inner">
-          <img src="assets/vega_emblem.png" alt="VEGA Emblem" />
-          <div class="brand-text">
-            <div class="brand-title">VEGA</div>
-            <div class="brand-full">Verification &amp; Extraction for Google-Scholar &amp; Academic-data</div>
-            <div class="brand-sub">LP2M ITB Asia Malang</div>
+  <header class="vega-header">
+    <div class="constellation-strip">
+      <div class="container">
+        <nav class="constellation-bar" aria-label="Navigasi Ekosistem ASTRA">
+          <span class="constellation-label">Ekosistem ASTRA</span>
+          <div class="constellation-links">
+            <a class="constellation-link" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer" title="ASTRA — Akreditasi &amp; IKU">ASTRA</a>
+            <a class="constellation-link" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer" title="LYRA — Direktori Jurnal &amp; CFP">LYRA</a>
+            <a class="constellation-link is-active" href="https://danangarbian.github.io/astra-vega/" aria-current="page" title="VEGA — Direktori Peneliti &amp; Publikasi">VEGA</a>
+            <a class="constellation-link" href="https://danangarbian.github.io/astra-mira/" target="_blank" rel="noopener noreferrer" title="MIRA — Hibah Riset &amp; PkM">MIRA</a>
           </div>
-        </div>
-        <button type="button" class="sidebar-close-btn" id="btn-close-sidebar" aria-label="Tutup menu navigasi">
-          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        </nav>
       </div>
+    </div>
 
-      <div class="nav-section-label">Menu Utama</div>
-      <nav class="nav-list" aria-label="Menu Modul VEGA">
-        <a class="nav-link" href="#/dashboard" data-route="dashboard">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
-            Dasbor Kampus
-          </span>
-        </a>
+    <div class="masthead-body">
+      <div class="container">
+        <div class="header-top">
+          <div class="brand-wrap">
+            <img src="assets/vega_emblem.png" alt="Logo VEGA" class="brand-emblem" width="48" height="48" />
+            <div class="brand-text">
+              <h1 class="brand-title">VEGA <span class="brand-tag">Ekosistem ASTRA</span></h1>
+              <p class="brand-sub">Direktori Peneliti &amp; Publikasi · LP2M ITB Asia Malang</p>
+            </div>
+          </div>
+
+          <div class="topbar-auth" id="topbar-auth"></div>
+        </div>
+
+        <div id="vega-hero-stats" class="hero-stats" aria-live="polite">
+          <div class="stat-chip"><span class="stat-val">84</span><span class="stat-lbl">Total Peneliti</span></div>
+          <div class="stat-chip"><span class="stat-val">-</span><span class="stat-lbl">Publikasi Terverifikasi</span></div>
+          <div class="stat-chip"><span class="stat-val">-</span><span class="stat-lbl">Dokumen Scopus</span></div>
+          <div class="stat-chip"><span class="stat-val">-</span><span class="stat-lbl">Dokumen Garuda</span></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="vega-main">
+    <div class="container">
+      <nav class="vega-nav-bar main-tab-bar" aria-label="Menu Utama Portal VEGA">
         <a class="nav-link active" href="#/authors" data-route="authors">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            Direktori Dosen
-          </span>
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Direktori Dosen</span>
           <span class="nav-pill" id="nav-count-authors">84</span>
         </a>
         <a class="nav-link" href="#/deep-search" data-route="deep-search">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            Pencarian Publikasi
-          </span>
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Pencarian Publikasi</span>
           <span class="nav-pill" id="nav-count-pubs">-</span>
         </a>
-        <a class="nav-link hidden" href="#/discontinued" data-route="discontinued" id="nav-discontinued">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            Audit Discontinued
-          </span>
-          <span class="nav-pill danger" id="nav-count-disc">25</span>
-        </a>
-        <a class="nav-link hidden" href="#/pengajuan" data-route="pengajuan" id="nav-pengajuan">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            Reimburse &amp; Lapor Karya
-          </span>
+        <a class="nav-link" href="#/dashboard" data-route="dashboard">
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
+          <span>Dasbor Kampus</span>
         </a>
         <a class="nav-link" href="#/import" data-route="import">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Impor VEGA Extension
-          </span>
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Impor Ekstensi</span>
+        </a>
+        <a class="nav-link hidden" href="#/pengajuan" data-route="pengajuan" id="nav-pengajuan">
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Reimburse &amp; Lapor Karya</span>
+        </a>
+        <a class="nav-link hidden" href="#/discontinued" data-route="discontinued" id="nav-discontinued">
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Audit Discontinued</span>
+          <span class="nav-pill danger" id="nav-count-disc">25</span>
         </a>
         <a class="nav-link hidden" href="#/admin" data-route="admin" id="nav-admin-link">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.04 1.4 1.15H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            Panel Admin LP2M
-          </span>
+          <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.04 1.4 1.15H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Panel Admin</span>
         </a>
       </nav>
 
-      <div class="nav-section-label">Ekosistem ASTRA</div>
-      <nav class="nav-list" aria-label="App Switcher Ekosistem ASTRA">
-        <a class="nav-link" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            ASTRA — Akreditasi
-          </span>
-          <span aria-hidden="true">↗</span>
-        </a>
-        <a class="nav-link" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            LYRA — Jurnal &amp; CFP
-          </span>
-          <span aria-hidden="true">↗</span>
-        </a>
-        <a class="nav-link active" href="https://danangarbian.github.io/astra-vega/" aria-current="page">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
-            VEGA — Profil Peneliti
-          </span>
-          <span class="nav-pill">Aktif</span>
-        </a>
-        <a class="nav-link" href="https://danangarbian.github.io/astra-mira/" target="_blank" rel="noopener noreferrer">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-            MIRA — Hibah Riset
-          </span>
-          <span aria-hidden="true">↗</span>
-        </a>
-        <a class="nav-link nav-download-ext" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">
-          <span class="nav-link-lbl">
-            <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Unduh VEGA Ext v3.0.0
-          </span>
-          <span class="nav-pill">ZIP</span>
-        </a>
-      </nav>
-
-      <div class="sidebar-footer">
-        <strong>VEGA Web v1.1</strong><br />
-        Pusat Verifikasi Publikasi &amp; Profil Peneliti<br />
-        LP2M ITB Asia Malang (072023)
+      <div class="vega-content" id="vega-view">
+        <div class="card empty-mini">Memuat data direktori peneliti...</div>
       </div>
-    </aside>
-
-    <div class="vega-main">
-      <header class="vega-topbar">
-        <div class="topbar-left">
-          <button type="button" class="menu-toggle" id="btn-menu-toggle" aria-label="Buka menu navigasi" aria-controls="vega-sidebar" aria-expanded="false">
-            <svg class="vega-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-          </button>
-          <div>
-            <div class="topbar-crumb" id="topbar-crumb">Direktori Dosen — ITB Asia Malang</div>
-            <div class="topbar-sub">SINTA Live + LP2M Local + LYRA Reference Cache + OpenAlex</div>
-          </div>
-        </div>
-        <div class="topbar-right">
-          <nav class="app-switcher" aria-label="Navigasi Ekosistem ASTRA">
-            <a class="switcher-pill" href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">ASTRA <span aria-hidden="true">↗</span></a>
-            <a class="switcher-pill" href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">LYRA <span aria-hidden="true">↗</span></a>
-            <a class="switcher-pill active" href="https://danangarbian.github.io/astra-vega/" aria-current="page">VEGA</a>
-            <a class="switcher-pill" href="https://danangarbian.github.io/astra-mira/" target="_blank" rel="noopener noreferrer">MIRA <span aria-hidden="true">↗</span></a>
-            <a class="btn btn-gold btn-sm switcher-dl" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">
-              <svg class="vega-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              VEGA Ext v3.0.0
-            </a>
-          </nav>
-          <div class="topbar-auth" id="topbar-auth"></div>
-        </div>
-      </header>
-
-      <main class="vega-content" id="vega-view">
-        <div class="card empty-mini">Memuat data VEGA Web...</div>
-      </main>
     </div>
-  </div>
+  </main>
+
+  <footer class="vega-footer">
+    <div class="container footer-inner">
+      <span>VEGA Portal — LP2M Institut Teknologi dan Bisnis Asia Malang</span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="footer-links">
+        Ekosistem ASTRA:
+        <a href="https://danangarbian.github.io/astra-lppm/" target="_blank" rel="noopener noreferrer">ASTRA</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://danangarbian.github.io/astra-lyra/" target="_blank" rel="noopener noreferrer">LYRA</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://danangarbian.github.io/astra-vega/" aria-current="page">VEGA</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://danangarbian.github.io/astra-mira/" target="_blank" rel="noopener noreferrer">MIRA</a>
+        <span aria-hidden="true">·</span>
+        <a class="footer-download-link" href="./downloads/VEGA_Extension_v3.0.0.zip" download="VEGA_Extension_v3.0.0.zip">
+          <svg class="vega-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>VEGA Ext v3.0.0</span>
+        </a>
+      </span>
+    </div>
+  </footer>
 
   <!-- SSO ASTRA Login Modal (No password/NIDN/NUPTK hints) -->
   <div class="modal-backdrop hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
-    <div class="modal-card">
+    <div class="modal-card modal-sm">
       <div class="modal-head">
         <h2 class="modal-title" id="login-modal-title">
           <svg class="vega-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Login Dosen / Admin LP2M
         </h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-login" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-login" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <p style="margin:0 0 12px 0;font-size:13px;color:var(--astra-text-muted);">
+      <p class="modal-desc">
         Masuk menggunakan <b>NIDN / NUPTK</b> (Dosen) atau akun <b>Admin LP2M</b> (<code>admin_lp2m</code>) untuk membuka fitur sunting data, ekspor Excel/JSON ASTRA, Simulator SINTA V3, dan pengajuan reimburse.
       </p>
       <div class="alert-box err hidden" id="login-error" role="alert" aria-live="assertive"></div>
       <form id="login-form">
-        <div style="margin-bottom:10px;">
-          <label for="login-nuptk" style="display:block;font-weight:600;margin-bottom:4px;">NIDN / NUPTK (Dosen) atau admin_lp2m</label>
+        <div class="form-field modal-form-field">
+          <label for="login-nuptk">NIDN / NUPTK (Dosen) atau admin_lp2m</label>
           <input id="login-nuptk" class="input" type="text" autocomplete="username" required placeholder="Masukkan NIDN (10 digit), NUPTK (16 digit), atau admin_lp2m" />
         </div>
-        <div style="margin-bottom:14px;">
-          <label for="login-password" style="display:block;font-weight:600;margin-bottom:4px;">Kata Sandi</label>
+        <div class="form-field modal-form-field">
+          <label for="login-password">Kata Sandi</label>
           <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder="Masukkan kata sandi" />
         </div>
-        <button class="btn btn-primary" type="submit" style="width:100%;justify-content:center;">Masuk ke VEGA Web</button>
+        <button class="btn btn-primary btn-block" type="submit">Masuk ke VEGA</button>
       </form>
     </div>
   </div>
@@ -193,7 +158,7 @@
           <svg class="vega-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           Inspeksi Sitasi Mendalam (OpenAlex Live)
         </h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-deep-modal" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-deep-modal" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -211,7 +176,7 @@
           <svg class="vega-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
           Sitasi Cepat Artikel
         </h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-citation-modal" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-citation-modal" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -224,7 +189,7 @@
     <div class="modal-card wide">
       <div class="modal-head">
         <h2 class="modal-title" id="editor-modal-title">Sunting Data</h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-editor-modal" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-editor-modal" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -237,7 +202,7 @@
     <div class="modal-card wide">
       <div class="modal-head">
         <h2 class="modal-title" id="admin-review-modal-title">Keputusan Verifikasi LP2M</h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-admin-review-modal" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-admin-review-modal" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -247,15 +212,15 @@
 
   <!-- In-App Confirmation Dialog (Destructive Actions & Dirty Form Guard) -->
   <div class="modal-backdrop hidden" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-desc">
-    <div class="modal-card">
+    <div class="modal-card modal-sm">
       <div class="modal-head">
         <h2 class="modal-title" id="confirm-modal-title">Konfirmasi Tindakan</h2>
-        <button class="btn btn-sm modal-close-btn" id="btn-close-confirm-modal" type="button" aria-label="Tutup dialog">
+        <button class="modal-close modal-close-btn" id="btn-close-confirm-modal" type="button" aria-label="Tutup dialog">
           <svg class="vega-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <p id="confirm-modal-desc" style="margin:0 0 16px 0;font-size:13.5px;color:var(--astra-text-secondary);line-height:1.5;"></p>
-      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <p id="confirm-modal-desc" class="modal-desc"></p>
+      <div class="modal-actions-end">
         <button type="button" class="btn btn-sm" id="btn-confirm-cancel">Batal</button>
         <button type="button" class="btn btn-sm btn-danger-solid" id="btn-confirm-accept">Konfirmasi</button>
       </div>
